@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LeafLens — Disease Library</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root { --green-dark:#1a3a2a; --green-mid:#2d6a4f; --green-bright:#40916c; --green-light:#52b788; --amber:#f4a261; --cream:#f0f4f0; }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'DM Sans',sans-serif; background:linear-gradient(180deg,#fff 0%,#eaf4ee 40%,#d8f0e0 100%); min-height:100vh; color:var(--green-dark); }
+    .navbar { background:rgba(255,255,255,0.92); backdrop-filter:blur(16px); border-bottom:1px solid rgba(64,145,108,0.1); position:sticky; top:0; z-index:100; box-shadow:0 2px 20px rgba(26,58,42,0.07); }
+    .nav-inner { max-width:1100px; margin:0 auto; padding:0 1.5rem; height:65px; display:flex; align-items:center; justify-content:space-between; }
+    .nav-logo { display:flex; align-items:center; gap:9px; text-decoration:none; }
+    .nav-logo img { width:32px; height:32px; object-fit:contain; }
+    .nav-logo span { font-family:'Playfair Display',serif; font-size:1.35rem; font-weight:800; color:var(--green-dark); }
+    .nav-links { display:flex; align-items:center; gap:0.3rem; }
+    .nav-link { display:flex; align-items:center; gap:6px; padding:0.5rem 0.9rem; border-radius:10px; font-size:0.88rem; font-weight:500; color:#5a7a6a; text-decoration:none; transition:all 0.2s; border:none; background:none; cursor:pointer; font-family:'DM Sans',sans-serif; }
+    .nav-link:hover { background:rgba(64,145,108,0.1); color:var(--green-mid); }
+    .nav-link.active { background:var(--green-mid); color:white; box-shadow:0 4px 14px rgba(45,106,79,0.3); }
+    .nav-link svg { width:16px; height:16px; }
+    .nav-logout { display:flex; align-items:center; gap:6px; padding:0.5rem 0.9rem; border-radius:10px; font-size:0.88rem; font-weight:500; color:#e63946; background:none; border:none; cursor:pointer; font-family:'DM Sans',sans-serif; transition:all 0.2s; }
+    .nav-logout:hover { background:rgba(230,57,70,0.08); }
+    .hamburger { display:none; flex-direction:column; gap:5px; background:none; border:none; cursor:pointer; padding:6px; }
+    .hamburger span { display:block; width:24px; height:2.5px; background:var(--green-dark); border-radius:2px; }
+    .mobile-menu { display:none; flex-direction:column; background:white; border-bottom:1px solid rgba(64,145,108,0.1); padding:1rem 1.5rem; gap:0.4rem; }
+    .mobile-menu.open { display:flex; }
+    .mobile-menu a, .mobile-menu button { display:flex; align-items:center; gap:8px; padding:0.7rem 1rem; border-radius:10px; font-size:0.92rem; font-weight:500; color:var(--green-dark); text-decoration:none; background:none; border:none; cursor:pointer; font-family:'DM Sans',sans-serif; transition:background 0.2s; }
+    .mobile-menu a:hover, .mobile-menu button:hover { background:rgba(64,145,108,0.08); }
+    .mobile-menu a.active { background:var(--green-mid); color:white; }
+
+    .main { max-width:1100px; margin:0 auto; padding:2.5rem 1.5rem 4rem; }
+    .page-header { margin-bottom:2rem; animation:fadeInDown 0.6s ease; }
+    .page-label { color:var(--green-bright); font-size:0.78rem; font-weight:700; letter-spacing:2.5px; text-transform:uppercase; margin-bottom:0.4rem; }
+    .page-title { font-family:'Playfair Display',serif; font-size:clamp(1.6rem,4vw,2.2rem); font-weight:800; color:var(--green-dark); }
+    .page-sub { color:#6b8c7a; font-size:0.9rem; margin-top:0.3rem; }
+
+    /* SEARCH + FILTER */
+    .search-filter { display:flex; gap:1rem; margin-bottom:1.8rem; flex-wrap:wrap; animation:fadeInUp 0.6s ease 0.1s both; }
+    .search-wrap { flex:1; min-width:220px; position:relative; }
+    .search-icon { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:#8aa898; width:18px; height:18px; }
+    .search-input { width:100%; padding:0.8rem 1rem 0.8rem 2.8rem; border:1.5px solid #e0e8e4; border-radius:14px; font-family:'DM Sans',sans-serif; font-size:0.95rem; color:var(--green-dark); background:white; outline:none; transition:all 0.3s; }
+    .search-input:focus { border-color:var(--green-bright); box-shadow:0 0 0 4px rgba(64,145,108,0.1); }
+    .crop-filter { display:flex; gap:0.5rem; flex-wrap:wrap; }
+    .crop-filter-btn { padding:0.5rem 1rem; border-radius:50px; border:1.5px solid #e0e8e4; background:white; font-size:0.82rem; font-weight:600; cursor:pointer; color:#5a7a6a; transition:all 0.2s; font-family:'DM Sans',sans-serif; }
+    .crop-filter-btn:hover { border-color:var(--green-bright); color:var(--green-mid); }
+    .crop-filter-btn.active { background:var(--green-mid); border-color:var(--green-mid); color:white; }
+
+    /* LIBRARY GRID */
+    .lib-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:1.2rem; }
+    .lib-card {
+      background:white; border-radius:20px;
+      border:1px solid rgba(64,145,108,0.1);
+      overflow:hidden;
+      box-shadow:0 4px 20px rgba(26,58,42,0.07);
+      transition:all 0.35s cubic-bezier(0.175,0.885,0.32,1.275);
+      cursor:pointer;
+      animation:fadeInUp 0.5s ease both;
+    }
+    .lib-card:hover { transform:translateY(-6px); box-shadow:0 16px 48px rgba(26,58,42,0.14); border-color:rgba(64,145,108,0.22); }
+    .lib-card-top { padding:1.4rem 1.4rem 1rem; border-bottom:1px solid rgba(64,145,108,0.07); }
+    .lib-card-header { display:flex; align-items:flex-start; justify-content:space-between; gap:0.8rem; margin-bottom:0.7rem; }
+    .lib-emoji { font-size:2rem; }
+    .lib-severity { font-size:0.72rem; font-weight:700; padding:0.2rem 0.65rem; border-radius:50px; }
+    .sev-high { background:rgba(230,57,70,0.1); color:#c1121f; }
+    .sev-medium { background:rgba(244,162,97,0.15); color:#c75000; }
+    .sev-low { background:rgba(64,145,108,0.1); color:var(--green-mid); }
+    .lib-name { font-family:'Playfair Display',serif; font-size:1.05rem; font-weight:800; color:var(--green-dark); margin-bottom:0.4rem; line-height:1.25; }
+    .lib-crop-tags { display:flex; gap:0.4rem; flex-wrap:wrap; }
+    .lib-crop-tag { background:rgba(64,145,108,0.08); color:var(--green-mid); font-size:0.72rem; font-weight:600; padding:0.15rem 0.55rem; border-radius:50px; }
+    .lib-card-body { padding:1rem 1.4rem 1.3rem; }
+    .lib-desc { font-size:0.85rem; color:#5a7a6a; line-height:1.6; margin-bottom:1rem; }
+    .lib-symptoms { margin-bottom:0.8rem; }
+    .lib-section-title { font-size:0.75rem; font-weight:700; color:var(--green-bright); letter-spacing:0.5px; text-transform:uppercase; margin-bottom:0.4rem; }
+    .symptom-list { display:flex; flex-wrap:wrap; gap:0.35rem; }
+    .symptom-tag { background:#f0f7f3; color:#3a5a48; font-size:0.75rem; padding:0.2rem 0.55rem; border-radius:6px; font-weight:500; }
+    .lib-treatment-preview { font-size:0.82rem; color:#6b8c7a; line-height:1.5; }
+    .lib-card-footer { padding:0.8rem 1.4rem; background:rgba(64,145,108,0.03); border-top:1px solid rgba(64,145,108,0.07); display:flex; align-items:center; justify-content:space-between; }
+    .lib-footer-label { font-size:0.75rem; color:#8aa898; }
+    .lib-scan-btn { display:flex; align-items:center; gap:5px; background:var(--green-mid); color:white; padding:0.35rem 0.85rem; border-radius:8px; font-size:0.78rem; font-weight:600; text-decoration:none; transition:all 0.2s; }
+    .lib-scan-btn:hover { background:var(--green-bright); }
+
+    .results-count { color:#8aa898; font-size:0.85rem; margin-bottom:1rem; }
+
+    @keyframes fadeInDown { from{opacity:0;transform:translateY(-16px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes fadeInUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+    @media(max-width:768px) { .nav-links{display:none} .hamburger{display:flex} .main{padding:2rem 1rem 4rem} .lib-grid{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+<nav class="navbar">
+  <div class="nav-inner">
+    <a href="detect.html" class="nav-logo"><img src="leaf.jpeg" alt="LeafLens" onerror="this.style.display='none'"/><span>LeafLens</span></a>
+    <div class="nav-links">
+      <a href="detect.html" class="nav-link"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>Detect</a>
+      <a href="history.html" class="nav-link"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>History</a>
+      <a href="lib.html" class="nav-link active"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>Library</a>
+      <a href="stat.html" class="nav-link"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Stats</a>
+      <button class="nav-logout" onclick="sessionStorage.removeItem('leaflens_user');window.location.href='home.html'"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Logout</button>
+    </div>
+    <button class="hamburger" onclick="document.getElementById('mob-menu').classList.toggle('open')"><span></span><span></span><span></span></button>
+  </div>
+  <div class="mobile-menu" id="mob-menu">
+    <a href="detect.html"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>Detect</a>
+    <a href="history.html"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>History</a>
+    <a href="lib.html" class="active"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>Library</a>
+    <a href="stat.html"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Stats</a>
+    <button onclick="sessionStorage.removeItem('leaflens_user');window.location.href='home.html'"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Logout</button>
+  </div>
+</nav>
+
+<main class="main">
+  <div class="page-header">
+    <p class="page-label">Disease Library</p>
+    <h1 class="page-title">Browse Crop Diseases</h1>
+    <p class="page-sub">Comprehensive guide to diseases affecting Tomato, Potato, Corn & Grape crops</p>
+  </div>
+
+  <div class="search-filter">
+    <div class="search-wrap">
+      <svg class="search-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input class="search-input" type="text" placeholder="Search diseases..." id="search-input" oninput="filterLib()"/>
+    </div>
+    <div class="crop-filter">
+      <button class="crop-filter-btn active" onclick="setCropFilter('all',this)">All</button>
+      <button class="crop-filter-btn" onclick="setCropFilter('tomato',this)">🍅 Tomato</button>
+      <button class="crop-filter-btn" onclick="setCropFilter('potato',this)">🥔 Potato</button>
+      <button class="crop-filter-btn" onclick="setCropFilter('corn',this)">🌽 Corn</button>
+      <button class="crop-filter-btn" onclick="setCropFilter('grape',this)">🍇 Grape</button>
+    </div>
+  </div>
+
+  <p class="results-count" id="results-count"></p>
+  <div class="lib-grid" id="lib-grid"></div>
+</main>
+
+<script>
+  if (!sessionStorage.getItem('leaflens_user')) window.location.href = 'login.html';
+
+  const DISEASES = [
+    { name:'Tomato Late Blight', crop:['tomato'], emoji:'🍅', severity:'High', desc:'A devastating water mold disease caused by Phytophthora infestans. Spreads rapidly in cool, wet weather and can destroy entire crops within days.', symptoms:['Dark water-soaked lesions','White mold on undersides','Brown stem lesions','Fruit rot'], treatment:'Apply copper-based fungicides immediately. Remove infected plants. Improve drainage and air circulation.' },
+    { name:'Tomato Early Blight', crop:['tomato'], emoji:'🍅', severity:'Medium', desc:'Fungal disease caused by Alternaria solani. Forms characteristic target-like concentric rings on older leaves first.', symptoms:['Dark brown spots','Concentric rings','Yellow halos','Leaf drop'], treatment:'Use chlorothalonil or mancozeb fungicides. Practice crop rotation. Remove affected leaves promptly.' },
+    { name:'Tomato Leaf Mold', crop:['tomato'], emoji:'🍅', severity:'Medium', desc:'Caused by Passalora fulva, thrives in humid greenhouse conditions. Yellow patches appear on upper leaf surfaces.', symptoms:['Yellow leaf patches','Olive-gray mold below','Leaf curl','Reduced yield'], treatment:'Increase ventilation. Apply fungicides containing mancozeb. Avoid overhead watering.' },
+    { name:'Tomato Bacterial Spot', crop:['tomato'], emoji:'🍅', severity:'Medium', desc:'Bacterial disease causing water-soaked spots that turn dark brown with yellow halos on leaves and fruit.', symptoms:['Water-soaked spots','Yellow halos','Fruit lesions','Defoliation'], treatment:'Apply copper bactericides. Use disease-free seeds. Avoid working in wet fields.' },
+    { name:'Tomato Mosaic Virus', crop:['tomato'], emoji:'🍅', severity:'High', desc:'Viral disease spread by contact and insects. Causes mottled yellow-green patterns on leaves and stunted growth.', symptoms:['Mosaic leaf patterns','Leaf distortion','Stunted growth','Yield loss'], treatment:'Remove infected plants immediately. Control aphid vectors. Use resistant varieties.' },
+    { name:'Potato Early Blight', crop:['potato'], emoji:'🥔', severity:'Medium', desc:'Caused by Alternaria solani. Dark brown lesions with yellow borders appear on older leaves, reducing photosynthesis.', symptoms:['Brown lesions','Target ring pattern','Yellow border','Lower leaf damage'], treatment:'Apply fungicides at first sign. Ensure adequate soil nutrition. Practice 3-year crop rotation.' },
+    { name:'Potato Late Blight', crop:['potato'], emoji:'🥔', severity:'High', desc:'The same Phytophthora infestans responsible for the Irish Famine. Extremely destructive under cool, wet conditions.', symptoms:['Water-soaked lesions','White sporulation','Tuber rot','Rapid spread'], treatment:'Apply systemic fungicides preventatively. Use certified disease-free seed tubers. Destroy infected crop debris.' },
+    { name:'Potato Black Scurf', crop:['potato'], emoji:'🥔', severity:'Low', desc:'Caused by Rhizoctonia solani. Black sclerotia appear on tuber surface, though flesh remains usually unaffected.', symptoms:['Black sclerotia on tubers','Stem canker','Stunted sprouts','Aerial tubers'], treatment:'Use fungicide-treated seed potatoes. Plant in well-drained soil. Avoid deep planting.' },
+    { name:'Corn Common Rust', crop:['corn'], emoji:'🌽', severity:'Medium', desc:'Caused by Puccinia sorghi. Produces distinctive cinnamon-brown pustules on both leaf surfaces.', symptoms:['Brown oval pustules','Powdery spores','Leaf yellowing','Premature death'], treatment:'Apply fungicides at early detection. Plant resistant hybrids. Scout fields regularly from silking.' },
+    { name:'Corn Northern Leaf Blight', crop:['corn'], emoji:'🌽', severity:'High', desc:'Caused by Exserohilum turcicum. Long cigar-shaped gray-green lesions on leaves reducing photosynthetic capacity significantly.', symptoms:['Cigar-shaped lesions','Gray-green color','Premature death','Yield reduction'], treatment:'Use resistant hybrids. Apply fungicides at first sign. Implement crop rotation with non-host crops.' },
+    { name:'Corn Gray Leaf Spot', crop:['corn'], emoji:'🌽', severity:'Medium', desc:'Caused by Cercospora zeae-maydis. Produces rectangular lesions limited by leaf veins, common in reduced-tillage systems.', symptoms:['Rectangular lesions','Tan to gray color','Vein-limited spots','Stalk weakening'], treatment:'Rotate crops. Till infected residue. Use fungicides containing strobilurins or triazoles.' },
+    { name:'Grape Black Rot', crop:['grape'], emoji:'🍇', severity:'High', desc:'Caused by Guignardia bidwellii. Affects all green parts. Infected berries shrivel into hard black mummies.', symptoms:['Tan leaf spots','Black berry mummies','Cream-colored spores','Shoot blight'], treatment:'Apply fungicides from bud break. Remove mummified fruit. Improve canopy ventilation by pruning.' },
+    { name:'Grape Powdery Mildew', crop:['grape'], emoji:'🍇', severity:'Medium', desc:'Caused by Erysiphe necator. White powdery coating on green tissues. Can severely reduce berry quality.', symptoms:['White powdery coating','Leaf curl','Berry cracking','Reduced sugar'], treatment:'Apply sulfur-based fungicides. Maintain good canopy airflow. Avoid excessive nitrogen fertilization.' },
+    { name:'Grape Downy Mildew', crop:['grape'], emoji:'🍇', severity:'High', desc:'Caused by Plasmopara viticola. Yellow oil-spot lesions on upper leaf surface with white downy growth below.', symptoms:['Oil-spot lesions','Downy white growth','Shoot tip death','Fruit loss'], treatment:'Apply copper fungicides preventatively. Avoid overhead irrigation. Remove infected shoots early.' },
+    { name:'Grape Leaf Blight', crop:['grape'], emoji:'🍇', severity:'Medium', desc:'Caused by various fungal pathogens. Causes premature defoliation reducing vine vigor and cold hardiness.', symptoms:['Brown irregular spots','Leaf yellowing','Early defoliation','Weakened vines'], treatment:'Apply appropriate fungicides post-harvest. Maintain balanced vine nutrition. Practice good sanitation.' },
+  ];
+
+  let currentCrop = 'all';
+  let currentSearch = '';
+
+  function renderLib() {
+    const grid = document.getElementById('lib-grid');
+    const countEl = document.getElementById('results-count');
+    let filtered = DISEASES.filter(d => {
+      const matchCrop = currentCrop === 'all' || d.crop.includes(currentCrop);
+      const matchSearch = !currentSearch || d.name.toLowerCase().includes(currentSearch) || d.desc.toLowerCase().includes(currentSearch) || d.symptoms.some(s => s.toLowerCase().includes(currentSearch));
+      return matchCrop && matchSearch;
+    });
+    countEl.textContent = `Showing ${filtered.length} of ${DISEASES.length} diseases`;
+    if (filtered.length === 0) {
+      grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:3rem;color:#8aa898"><div style="font-size:2.5rem;margin-bottom:0.8rem">🔍</div><p>No diseases found matching your search.</p></div>`;
+      return;
+    }
+    grid.innerHTML = filtered.map((d, i) => `
+      <div class="lib-card" style="animation-delay:${i * 0.05}s">
+        <div class="lib-card-top">
+          <div class="lib-card-header">
+            <span class="lib-emoji">${d.emoji}</span>
+            <span class="lib-severity sev-${d.severity.toLowerCase()}">${d.severity} Risk</span>
+          </div>
+          <h3 class="lib-name">${d.name}</h3>
+          <div class="lib-crop-tags">
+            ${d.crop.map(c => `<span class="lib-crop-tag">${c.charAt(0).toUpperCase()+c.slice(1)}</span>`).join('')}
+          </div>
+        </div>
+        <div class="lib-card-body">
+          <p class="lib-desc">${d.desc}</p>
+          <div class="lib-symptoms">
+            <p class="lib-section-title">Symptoms</p>
+            <div class="symptom-list">
+              ${d.symptoms.map(s => `<span class="symptom-tag">${s}</span>`).join('')}
+            </div>
+          </div>
+          <div>
+            <p class="lib-section-title">Treatment</p>
+            <p class="lib-treatment-preview">${d.treatment}</p>
+          </div>
+        </div>
+        <div class="lib-card-footer">
+          <span class="lib-footer-label">Affects: ${d.crop.map(c=>c.charAt(0).toUpperCase()+c.slice(1)).join(', ')}</span>
+          <a href="detect.html" class="lib-scan-btn">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+            Scan Now
+          </a>
+        </div>
+      </div>`).join('');
+  }
+
+  function filterLib() {
+    currentSearch = document.getElementById('search-input').value.toLowerCase();
+    renderLib();
+  }
+  function setCropFilter(crop, btn) {
+    currentCrop = crop;
+    document.querySelectorAll('.crop-filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderLib();
+  }
+
+  renderLib();
+</script>
+</body>
+</html>

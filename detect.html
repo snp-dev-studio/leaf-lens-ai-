@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LeafLens — Detection Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+
+  <!-- Firebase -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
+    import { getFirestore, doc, setDoc, getDoc, collection, serverTimestamp, updateDoc, increment }
+      from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCYnSlhe2P4AsNByqkbTjYVwapZY96kxlI",
+      authDomain: "leaflens-21674.firebaseapp.com",
+      projectId: "leaflens-21674",
+      storageBucket: "leaflens-21674.firebasestorage.app",
+      messagingSenderId: "944545487820",
+      appId: "1:944545487820:web:3a2f25245bd9f420e31b69"
+    };
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // Supabase config
+    const SUPABASE_URL = "https://sraxqmoasdvxkfadoecj.supabase.co";
+    const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNyYXhxbW9hc2R2eGtmYWRvZWNqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI3OTQ2NzIsImV4cCI6MjA4ODM3MDY3Mn0.kPm0sc7Mm-rpBV1qdgB-touGryv6e1oMSIkkVTvCQDU";
+
+    // Kindwise crop.health API key placeholder
+    const KINDWISE_KEY = "cD3nUjkSnxJ38Nt9aVk5SREP18nslkIprrRXzkdYHkrZtQ0xSY";
+
+    // Auth check
+    window.addEventListener('DOMContentLoaded', () => {
+      const user = sessionStorage.getItem('leaflens_user');
+      if (!user) { window.location.href = 'login.html'; return; }
+      document.getElementById('user-display').textContent = user;
+    });
+
+    // Upload image to Supabase Storage
+    async function uploadImageToSupabase(file, loginId) {
+      const ext = file.name.split('.').pop();
+      const fileName = `${loginId}/${Date.now()}.${ext}`;
+      const res = await fetch(`${SUPABASE_URL}/storage/v1/object/scan-images/${fileName}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${SUPABASE_ANON}`,
+          'Content-Type': file.type,
+          'x-upsert': 'true'
+        },
+        body: file
+      });
+      if (!res.ok) throw new Error('Image upload failed');
+      return `${SUPABASE_URL}/storage/v1/object/public/scan-images/${fileName}`;
+    }
+
+    // Call Kindwise crop.health API
+    async function detectDisease(file, cropType) {
+      const base64Data = await fileToBase64(file);
+
+      // crop.health API only supports similar_images modifier
+      // Send image as base64 JSON - cleanest approach
+      const res = await fetch('https://crop.kindwise.com/api/v1/identification', {
+        method: 'POST',
+        headers: {
+          'Api-Key': KINDWISE_KEY,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          images: [base64Data],
+          similar_images: true
+        })
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error('API error ' + res.status + ': ' + errText);
+      }
+      return await res.json();
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Parse Kindwise crop.health response
+    // crop.health returns: { result: { is_healthy: {binary, probability}, disease: { suggestions: [{name, probability, similar_images}] } } }
+    function parseKindwiseResult(data, cropType) {
+      try {
+        console.log('Kindwise raw:', JSON.stringify(data));
+        const result = data?.result;
+        if (!result) throw new Error('No result in response');
+
+        // Check healthy
+        const healthyProb = result?.is_healthy?.probability || 0;
+        const isHealthy = result?.is_healthy?.binary === true || healthyProb > 0.55;
+        const diseases = result?.disease?.suggestions || [];
+
+        if (isHealthy && diseases.length === 0) {
+          return {
+            diseaseName: 'Healthy Plant',
+            confidence: Math.round(healthyProb * 100),
+            severity: 'None',
+            description: 'Great news! Your plant appears healthy. No disease detected. Continue regular care.',
+            treatment: [
+              'Continue regular watering on schedule',
+              'Maintain balanced fertilization for your crop type',
+              'Monitor leaves weekly for any early disease signs',
+              'Ensure good air circulation between plants',
+              'Keep field clean of crop debris'
+            ],
+            isHealthy: true, cropType
+          };
+        }
+
+        if (diseases.length === 0) {
+          return {
+            diseaseName: 'Inconclusive Result',
+            confidence: 0, severity: 'Unknown',
+            description: 'The AI could not confidently identify a disease. Please try again with a clearer, well-lit photo of the affected leaf.',
+            treatment: [
+              'Photograph the leaf in natural daylight',
+              'Ensure the diseased area is clearly in frame',
+              'Avoid blurry or dark photos',
+              'Consult a local agricultural expert if problem persists'
+            ],
+            isHealthy: false, cropType
+          };
+        }
+
+        const top = diseases[0];
+        const name = top?.name || 'Unknown Disease';
+        const confidence = Math.round((top?.probability || 0) * 100);
+
+        // Build treatment based on disease name since details not available in free tier
+        const treatment = getTreatmentByName(name, cropType);
+
+        let severity = 'Low';
+        if (confidence > 70) severity = 'High';
+        else if (confidence > 40) severity = 'Medium';
+
+        return {
+          diseaseName: name,
+          confidence,
+          severity,
+          description: getDescriptionByName(name, cropType),
+          treatment,
+          isHealthy: false,
+          cropType
+        };
+      } catch(e) {
+        console.error('Parse error:', e);
+        return {
+          diseaseName: 'Error Processing Result',
+          confidence: 0, severity: 'Unknown',
+          description: 'Something went wrong processing the result. Please try again.',
+          treatment: ['Try again with a clearer image', 'Ensure good lighting', 'Consult an agricultural expert'],
+          isHealthy: false, cropType
+        };
+      }
+    }
+
+    // Provide treatment based on disease name keywords
+    function getTreatmentByName(name, cropType) {
+      const n = name.toLowerCase();
+      if (n.includes('blight') && n.includes('late')) return ['Apply copper-based or systemic fungicides immediately','Remove and destroy all infected plant material','Avoid overhead irrigation — water at soil level','Improve field drainage to reduce humidity','Monitor surrounding plants daily'];
+      if (n.includes('blight') && n.includes('early')) return ['Apply chlorothalonil or mancozeb fungicide','Remove infected lower leaves promptly','Practice 3-year crop rotation','Ensure balanced nitrogen nutrition','Apply mulch to prevent soil splash'];
+      if (n.includes('rust')) return ['Apply fungicides containing propiconazole or tebuconazole','Remove heavily infected leaves','Improve air circulation by spacing plants','Use resistant varieties next season','Scout fields from early growth stages'];
+      if (n.includes('mildew') && n.includes('powdery')) return ['Apply sulfur-based or potassium bicarbonate fungicide','Increase air circulation in canopy','Avoid excessive nitrogen fertilization','Remove infected shoots early','Apply neem oil as organic alternative'];
+      if (n.includes('mildew') && n.includes('downy')) return ['Apply copper fungicides preventatively','Avoid overhead watering','Remove infected shoots and leaves immediately','Improve drainage and air flow','Apply phosphonate-based fungicides'];
+      if (n.includes('mosaic') || n.includes('virus')) return ['Remove and destroy infected plants immediately','Control insect vectors (aphids, whitefly) with insecticides','Use disease-free certified seeds','Disinfect tools between plants','Use reflective mulches to deter insects'];
+      if (n.includes('rot') || n.includes('sclerot')) return ['Remove mummified fruit and infected plant parts','Apply captan or thiram fungicide','Prune canopy for better ventilation','Avoid wounding fruit during harvest','Implement strict sanitation practices'];
+      if (n.includes('spot') || n.includes('leaf spot')) return ['Apply appropriate fungicide at first sign','Remove infected leaves and dispose away from field','Avoid working with wet plants','Ensure proper plant spacing','Rotate crops in next season'];
+      if (n.includes('canker') || n.includes('bacterial')) return ['Apply copper bactericide spray','Prune infected branches 30cm below infection','Sterilize pruning tools with bleach','Avoid creating wounds during wet weather','Use resistant crop varieties'];
+      // Default treatment
+      return ['Remove infected plant material from field','Apply broad-spectrum fungicide or bactericide','Improve air circulation and drainage','Consult local agricultural extension officer','Monitor field closely for next 2 weeks'];
+    }
+
+    function getDescriptionByName(name, cropType) {
+      const n = name.toLowerCase();
+      if (n.includes('late blight')) return `Late blight detected on your ${cropType || 'crop'}. This is a highly destructive disease caused by Phytophthora infestans. Act immediately — it spreads rapidly in cool, wet conditions.`;
+      if (n.includes('early blight')) return `Early blight detected on your ${cropType || 'crop'}. Caused by Alternaria fungus, it forms characteristic target-ring lesions on older leaves. Manageable with timely fungicide application.`;
+      if (n.includes('rust')) return `Rust disease detected on your ${cropType || 'crop'}. Caused by fungal pathogens producing orange-brown pustules on leaves. Can significantly reduce yield if untreated.`;
+      if (n.includes('powdery mildew')) return `Powdery mildew detected on your ${cropType || 'crop'}. A fungal disease producing white powdery coating on leaf surfaces. Thrives in warm, dry conditions with high humidity.`;
+      if (n.includes('mosaic') || n.includes('virus')) return `Viral disease detected on your ${cropType || 'crop'}. Spread by insects and contact. Remove infected plants immediately to prevent spread.`;
+      return `${name} detected on your ${cropType || 'crop'}. Follow the treatment steps below promptly to prevent further spread and protect your harvest.`;
+    }
+
+    // Save scan to Firestore
+    async function saveScanToFirestore(loginId, scanData) {
+      const scanId = `scan_${Date.now()}`;
+      await setDoc(doc(db, 'users', loginId, 'scans', scanId), {
+        ...scanData,
+        timestamp: serverTimestamp()
+      });
+      // Update stats
+      const statsRef = doc(db, 'users', loginId, 'stats', 'overview');
+      const statsSnap = await getDoc(statsRef);
+      if (statsSnap.exists()) {
+        await updateDoc(statsRef, {
+          totalScans: increment(1),
+          lastUpdated: serverTimestamp()
+        });
+      } else {
+        await setDoc(statsRef, { totalScans: 1, lastUpdated: serverTimestamp() });
+      }
+      return scanId;
+    }
+
+    // MAIN DETECT FUNCTION
+    window.runDetection = async function() {
+      const loginId = sessionStorage.getItem('leaflens_user');
+      const cropType = document.getElementById('crop-select').value;
+      const fileInput = document.getElementById('file-input');
+      const file = fileInput.files[0];
+
+      if (!file) { showToast('Please upload a leaf image first.', 'error'); return; }
+      if (!cropType) { showToast('Please select a crop type.', 'error'); return; }
+
+      showLoading(true);
+      setStatus('Uploading image...', 10);
+
+      try {
+        // Upload image
+        let imageUrl = '';
+        try {
+          imageUrl = await uploadImageToSupabase(file, loginId);
+          setStatus('Image uploaded. Analyzing...', 40);
+        } catch {
+          setStatus('Analyzing with AI...', 40);
+        }
+
+        // Detect disease
+        setStatus('Running AI detection...', 65);
+        const apiResult = await detectDisease(file, cropType);
+        setStatus('Processing results...', 85);
+
+        // Parse result
+        const parsed = parseKindwiseResult(apiResult, cropType);
+
+        // Save to Firestore
+        const scanData = {
+          cropType,
+          diseaseName: parsed.diseaseName,
+          confidence: parsed.confidence,
+          severity: parsed.severity,
+          description: parsed.description,
+          treatment: parsed.treatment,
+          isHealthy: parsed.isHealthy,
+          imageUrl
+        };
+        const scanId = await saveScanToFirestore(loginId, scanData);
+
+        setStatus('Done!', 100);
+
+        // Store result for result page
+        sessionStorage.setItem('leaflens_result', JSON.stringify({ ...scanData, scanId, imageUrl }));
+
+        setTimeout(() => {
+          showLoading(false);
+          window.location.href = 'result.html';
+        }, 600);
+
+      } catch (err) {
+        showLoading(false);
+        showToast('Detection failed: ' + err.message, 'error');
+        console.error(err);
+      }
+    };
+
+    window.handleLogout = function() {
+      sessionStorage.removeItem('leaflens_user');
+      window.location.href = 'index.html';
+    };
+  </script>
+
+  <style>
+    :root {
+      --green-dark: #1a3a2a;
+      --green-mid: #2d6a4f;
+      --green-bright: #40916c;
+      --green-light: #52b788;
+      --green-pale: #d8f3dc;
+      --amber: #f4a261;
+      --cream: #f0f4f0;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: linear-gradient(180deg, #ffffff 0%, #eaf4ee 40%, #d8f0e0 100%);
+      min-height: 100vh;
+      color: var(--green-dark);
+    }
+
+    /* NAVBAR */
+    .navbar {
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(64,145,108,0.1);
+      position: sticky; top:0; z-index:100;
+      box-shadow: 0 2px 20px rgba(26,58,42,0.07);
+    }
+    .nav-inner {
+      max-width: 1100px; margin:0 auto;
+      padding: 0 1.5rem; height: 65px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 1rem;
+    }
+    .nav-logo { display:flex; align-items:center; gap:9px; text-decoration:none; }
+    .nav-logo img { width:32px; height:32px; object-fit:contain; }
+    .nav-logo span {
+      font-family:'Playfair Display',serif;
+      font-size:1.35rem; font-weight:800; color:var(--green-dark);
+    }
+    .nav-links { display:flex; align-items:center; gap:0.3rem; }
+    .nav-link {
+      display:flex; align-items:center; gap:6px;
+      padding: 0.5rem 0.9rem; border-radius:10px;
+      font-size:0.88rem; font-weight:500;
+      color:#5a7a6a; text-decoration:none;
+      transition: all 0.2s ease; border:none; background:none; cursor:pointer;
+      font-family:'DM Sans',sans-serif;
+    }
+    .nav-link:hover { background:rgba(64,145,108,0.1); color:var(--green-mid); }
+    .nav-link.active {
+      background: var(--green-mid); color:white;
+      box-shadow: 0 4px 14px rgba(45,106,79,0.3);
+    }
+    .nav-link svg { width:16px; height:16px; }
+    .nav-logout {
+      display:flex; align-items:center; gap:6px;
+      padding: 0.5rem 0.9rem; border-radius:10px;
+      font-size:0.88rem; font-weight:500;
+      color:#e63946; background:none; border:none; cursor:pointer;
+      font-family:'DM Sans',sans-serif;
+      transition: all 0.2s ease;
+    }
+    .nav-logout:hover { background:rgba(230,57,70,0.08); }
+
+    /* HAMBURGER */
+    .hamburger {
+      display:none; flex-direction:column; gap:5px;
+      background:none; border:none; cursor:pointer; padding:6px;
+    }
+    .hamburger span {
+      display:block; width:24px; height:2.5px;
+      background:var(--green-dark); border-radius:2px;
+      transition: all 0.3s ease;
+    }
+    .mobile-menu {
+      display:none; flex-direction:column;
+      background:white; border-bottom:1px solid rgba(64,145,108,0.1);
+      padding:1rem 1.5rem; gap:0.4rem;
+    }
+    .mobile-menu.open { display:flex; }
+    .mobile-menu a, .mobile-menu button {
+      display:flex; align-items:center; gap:8px;
+      padding:0.7rem 1rem; border-radius:10px;
+      font-size:0.92rem; font-weight:500;
+      color:var(--green-dark); text-decoration:none;
+      background:none; border:none; cursor:pointer;
+      font-family:'DM Sans',sans-serif;
+      transition:background 0.2s;
+    }
+    .mobile-menu a:hover, .mobile-menu button:hover { background:rgba(64,145,108,0.08); }
+    .mobile-menu a.active { background:var(--green-mid); color:white; }
+
+    /* MAIN CONTENT */
+    .main { max-width: 720px; margin:0 auto; padding: 2.5rem 1.5rem 4rem; }
+
+    /* LOGO BELOW NAV */
+    .page-logo-wrap {
+      display:flex; flex-direction:column; align-items:center;
+      margin-bottom:1.8rem;
+      animation: fadeInDown 0.6s ease;
+    }
+    .page-logo-wrap img {
+      width:70px; height:70px; object-fit:contain;
+      filter: drop-shadow(0 6px 20px rgba(45,106,79,0.25));
+      animation: logoPulse 3s ease-in-out infinite;
+    }
+    @keyframes logoPulse {
+      0%,100% { transform:scale(1); }
+      50% { transform:scale(1.05); filter:drop-shadow(0 8px 28px rgba(45,106,79,0.4)); }
+    }
+
+    /* PAGE HEADER */
+    .page-header { text-align:center; margin-bottom:2.5rem; animation:fadeInDown 0.7s ease 0.1s both; }
+    .page-label {
+      color:var(--green-bright); font-size:0.78rem; font-weight:700;
+      letter-spacing:2.5px; text-transform:uppercase; margin-bottom:0.5rem;
+    }
+    .page-title {
+      font-family:'Playfair Display',serif;
+      font-size:clamp(1.7rem,4vw,2.4rem); font-weight:800;
+      color:var(--green-dark); line-height:1.2;
+    }
+
+    /* USER BADGE */
+    .user-badge {
+      display:inline-flex; align-items:center; gap:8px;
+      background:rgba(64,145,108,0.1); border:1px solid rgba(64,145,108,0.2);
+      border-radius:50px; padding:0.35rem 0.9rem;
+      font-size:0.82rem; color:var(--green-mid); font-weight:600;
+      margin-top:0.6rem;
+    }
+
+    /* UPLOAD AREA */
+    .upload-card {
+      background:white;
+      border:2.5px dashed rgba(64,145,108,0.3);
+      border-radius:20px;
+      padding:3rem 2rem;
+      text-align:center;
+      cursor:pointer;
+      transition:all 0.3s ease;
+      position:relative; overflow:hidden;
+      animation:fadeInUp 0.7s ease 0.2s both;
+      margin-bottom:1.5rem;
+    }
+    .upload-card:hover {
+      border-color:var(--green-bright);
+      background:rgba(64,145,108,0.03);
+      transform:translateY(-3px);
+      box-shadow:0 12px 40px rgba(45,106,79,0.12);
+    }
+    .upload-card.dragover {
+      border-color:var(--green-bright);
+      background:rgba(64,145,108,0.06);
+      transform:scale(1.01);
+    }
+    .upload-card.has-image { padding:1.5rem; }
+    .upload-icon {
+      width:56px; height:56px; margin:0 auto 1rem;
+      color:#8abf9e;
+      transition:transform 0.3s ease;
+    }
+    .upload-card:hover .upload-icon { transform:translateY(-5px); }
+    .upload-title {
+      font-size:1rem; font-weight:600; color:var(--green-dark); margin-bottom:0.3rem;
+    }
+    .upload-sub { font-size:0.82rem; color:#8aa898; }
+    .preview-img {
+      max-width:100%; max-height:280px;
+      border-radius:14px; object-fit:contain;
+      box-shadow:0 8px 32px rgba(26,58,42,0.12);
+    }
+    .remove-img-btn {
+      position:absolute; top:10px; right:10px;
+      background:rgba(230,57,70,0.9); color:white;
+      border:none; border-radius:50%; width:30px; height:30px;
+      cursor:pointer; font-size:1rem; display:flex; align-items:center; justify-content:center;
+      transition:background 0.2s;
+    }
+    .remove-img-btn:hover { background:#c41230; }
+    #file-input { display:none; }
+
+    /* CROP SELECT */
+    .form-section { animation:fadeInUp 0.7s ease 0.3s both; margin-bottom:1.5rem; }
+    .form-label {
+      display:block; font-size:0.9rem; font-weight:600;
+      color:var(--green-dark); margin-bottom:0.6rem;
+    }
+    .crop-select {
+      width:100%; padding:0.9rem 1rem;
+      border:1.5px solid #e0e8e4; border-radius:14px;
+      font-family:'DM Sans',sans-serif; font-size:0.95rem;
+      color:var(--green-dark); background:white;
+      appearance:none;
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2340916c' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat:no-repeat; background-position:right 14px center;
+      cursor:pointer; outline:none;
+      transition:all 0.3s ease;
+    }
+    .crop-select:focus {
+      border-color:var(--green-bright);
+      box-shadow:0 0 0 4px rgba(64,145,108,0.1);
+    }
+
+    /* CROP PILLS */
+    .crop-pills {
+      display:flex; gap:0.6rem; flex-wrap:wrap; margin-bottom:1rem;
+    }
+    .crop-pill {
+      padding:0.4rem 1rem; border-radius:50px;
+      border:1.5px solid #e0e8e4; background:white;
+      font-size:0.82rem; font-weight:600; cursor:pointer;
+      color:#5a7a6a; transition:all 0.2s ease;
+      display:flex; align-items:center; gap:5px;
+    }
+    .crop-pill:hover { border-color:var(--green-bright); color:var(--green-mid); }
+    .crop-pill.selected {
+      background:var(--green-mid); border-color:var(--green-mid);
+      color:white; box-shadow:0 4px 14px rgba(45,106,79,0.25);
+    }
+
+    /* DETECT BUTTON */
+    .detect-btn {
+      width:100%; padding:1rem;
+      background:linear-gradient(135deg, var(--green-mid), var(--green-bright));
+      color:white; border:none; border-radius:14px;
+      font-family:'DM Sans',sans-serif; font-size:1.05rem; font-weight:700;
+      cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px;
+      transition:all 0.3s ease;
+      box-shadow:0 8px 28px rgba(45,106,79,0.3);
+      animation:fadeInUp 0.7s ease 0.4s both;
+    }
+    .detect-btn:hover:not(:disabled) {
+      transform:translateY(-3px);
+      box-shadow:0 16px 44px rgba(45,106,79,0.4);
+    }
+    .detect-btn:disabled { opacity:0.6; cursor:not-allowed; transform:none; }
+
+    /* LOADING OVERLAY */
+    .loading-overlay {
+      display:none; position:fixed; inset:0;
+      background:rgba(240,244,240,0.92);
+      backdrop-filter:blur(8px);
+      z-index:200; flex-direction:column;
+      align-items:center; justify-content:center; gap:1.5rem;
+    }
+    .loading-overlay.active { display:flex; }
+    .loading-leaf {
+      width:80px; height:80px;
+      animation:spinLeaf 1.2s linear infinite;
+    }
+    @keyframes spinLeaf {
+      0% { transform:rotate(0deg) scale(1); }
+      50% { transform:rotate(180deg) scale(1.1); }
+      100% { transform:rotate(360deg) scale(1); }
+    }
+    .loading-title {
+      font-family:'Playfair Display',serif;
+      font-size:1.4rem; font-weight:800; color:var(--green-dark);
+    }
+    .loading-status { font-size:0.9rem; color:#6b8c7a; }
+    .progress-wrap {
+      width:260px; height:6px; background:#d8f0e0; border-radius:3px; overflow:hidden;
+    }
+    .progress-fill {
+      height:100%; background:linear-gradient(90deg, var(--green-mid), var(--green-light));
+      border-radius:3px; transition:width 0.5s ease; width:0%;
+    }
+
+    /* TOAST */
+    .toast {
+      position:fixed; bottom:2rem; left:50%; transform:translateX(-50%) translateY(100px);
+      background:var(--green-dark); color:white;
+      padding:0.8rem 1.5rem; border-radius:50px;
+      font-size:0.9rem; font-weight:500;
+      z-index:300; transition:transform 0.4s ease;
+      box-shadow:0 8px 24px rgba(0,0,0,0.2);
+    }
+    .toast.show { transform:translateX(-50%) translateY(0); }
+    .toast.error { background:#e63946; }
+
+    /* ANIMATIONS */
+    @keyframes fadeInDown {
+      from { opacity:0; transform:translateY(-20px); }
+      to { opacity:1; transform:translateY(0); }
+    }
+    @keyframes fadeInUp {
+      from { opacity:0; transform:translateY(20px); }
+      to { opacity:1; transform:translateY(0); }
+    }
+
+    /* Spinner */
+    .spinner {
+      width:18px; height:18px;
+      border:2.5px solid rgba(255,255,255,0.4);
+      border-top-color:white; border-radius:50%;
+      animation:spin 0.7s linear infinite; display:inline-block;
+    }
+    @keyframes spin { to { transform:rotate(360deg); } }
+
+    /* MOBILE */
+    @media (max-width:768px) {
+      .nav-links { display:none; }
+      .hamburger { display:flex; }
+      .main { padding:2rem 1rem 4rem; }
+      .upload-card { padding:2rem 1.2rem; }
+    }
+    @media (max-width:480px) {
+      .crop-pills { gap:0.4rem; }
+      .crop-pill { font-size:0.78rem; padding:0.35rem 0.8rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar">
+  <div class="nav-inner">
+    <a href="detect.html" class="nav-logo">
+      <img src="leaf.jpeg" alt="LeafLens" onerror="this.style.display='none'"/>
+      <span>LeafLens</span>
+    </a>
+    <div class="nav-links">
+      <a href="detect.html" class="nav-link active">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        Detect
+      </a>
+      <a href="history.html" class="nav-link">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        History
+      </a>
+      <a href="lib.html" class="nav-link">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
+        Library
+      </a>
+      <a href="stat.html" class="nav-link">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Stats
+      </a>
+      <button class="nav-logout" onclick="handleLogout()">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Logout
+      </button>
+    </div>
+    <button class="hamburger" onclick="toggleMenu()" id="hamburger-btn">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+  <!-- Mobile menu -->
+  <div class="mobile-menu" id="mobile-menu">
+    <a href="detect.html" class="active">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg> Detect
+    </a>
+    <a href="history.html">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> History
+    </a>
+    <a href="lib.html">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg> Library
+    </a>
+    <a href="stat.html">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> Stats
+    </a>
+    <button onclick="handleLogout()">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout
+    </button>
+  </div>
+</nav>
+
+<!-- MAIN -->
+<main class="main">
+
+  <!-- Logo below navbar -->
+  <div class="page-logo-wrap">
+    <img src="leaf.jpeg" alt="LeafLens"
+         onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌿</text></svg>'"/>
+    <div class="user-badge">
+      <svg width="12" height="12" fill="currentColor" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span id="user-display">...</span>
+    </div>
+  </div>
+
+  <!-- Page header -->
+  <div class="page-header">
+    <p class="page-label">Detection Dashboard</p>
+    <h1 class="page-title">Scan a leaf. Save a harvest.</h1>
+  </div>
+
+  <!-- Upload area -->
+  <div class="upload-card" id="upload-area"
+       onclick="document.getElementById('file-input').click()"
+       ondragover="handleDragOver(event)"
+       ondragleave="handleDragLeave(event)"
+       ondrop="handleDrop(event)">
+    <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp"
+           onchange="handleFileSelect(event)"/>
+    <div id="upload-placeholder">
+      <svg class="upload-icon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      <p class="upload-title">Click to upload leaf image</p>
+      <p class="upload-sub">JPG, PNG up to 10MB — or drag & drop</p>
+    </div>
+    <div id="upload-preview" style="display:none; position:relative;">
+      <img id="preview-img" class="preview-img" alt="Preview"/>
+      <button class="remove-img-btn" onclick="removeImage(event)" title="Remove">×</button>
+    </div>
+  </div>
+
+  <!-- Crop pills quick select -->
+  <div class="form-section">
+    <label class="form-label">Quick Select Crop</label>
+    <div class="crop-pills">
+      <div class="crop-pill" onclick="selectCrop('tomato', this)">🍅 Tomato</div>
+      <div class="crop-pill" onclick="selectCrop('potato', this)">🥔 Potato</div>
+      <div class="crop-pill" onclick="selectCrop('corn', this)">🌽 Corn</div>
+      <div class="crop-pill" onclick="selectCrop('grape', this)">🍇 Grape</div>
+    </div>
+    <label class="form-label" for="crop-select">Select Crop Type</label>
+    <select class="crop-select" id="crop-select" onchange="syncPills(this.value)">
+      <option value="">Choose a crop...</option>
+      <option value="tomato">🍅 Tomato</option>
+      <option value="potato">🥔 Potato</option>
+      <option value="corn">🌽 Corn / Maize</option>
+      <option value="grape">🍇 Grape</option>
+    </select>
+  </div>
+
+  <!-- Detect button -->
+  <button class="detect-btn" id="detect-btn" onclick="runDetection()">
+    <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+    </svg>
+    Detect Disease →
+  </button>
+
+</main>
+
+<!-- LOADING OVERLAY -->
+<div class="loading-overlay" id="loading-overlay">
+  <svg class="loading-leaf" viewBox="0 0 100 100" fill="none">
+    <path d="M50 10C50 10 80 25 80 50C80 75 67 90 50 90C33 90 20 75 20 50C20 25 50 10 50 10Z"
+          fill="url(#leafGrad)" stroke="rgba(64,145,108,0.3)" stroke-width="1"/>
+    <line x1="50" y1="20" x2="50" y2="85" stroke="rgba(255,255,255,0.4)" stroke-width="1.5"/>
+    <defs>
+      <linearGradient id="leafGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" style="stop-color:#52b788"/>
+        <stop offset="100%" style="stop-color:#2d6a4f"/>
+      </linearGradient>
+    </defs>
+  </svg>
+  <div class="loading-title">Analyzing your leaf...</div>
+  <p class="loading-status" id="loading-status">Preparing...</p>
+  <div class="progress-wrap">
+    <div class="progress-fill" id="progress-fill"></div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+  // Mobile menu
+  function toggleMenu() {
+    const menu = document.getElementById('mobile-menu');
+    menu.classList.toggle('open');
+  }
+
+  // Drag & drop
+  function handleDragOver(e) {
+    e.preventDefault();
+    document.getElementById('upload-area').classList.add('dragover');
+  }
+  function handleDragLeave() {
+    document.getElementById('upload-area').classList.remove('dragover');
+  }
+  function handleDrop(e) {
+    e.preventDefault();
+    document.getElementById('upload-area').classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) processFile(file);
+  }
+
+  // File select
+  function handleFileSelect(e) {
+    const file = e.target.files[0];
+    if (file) processFile(file);
+  }
+
+  function processFile(file) {
+    if (file.size > 10 * 1024 * 1024) { showToast('File too large. Max 10MB.', 'error'); return; }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      document.getElementById('preview-img').src = e.target.result;
+      document.getElementById('upload-placeholder').style.display = 'none';
+      document.getElementById('upload-preview').style.display = 'block';
+      document.getElementById('upload-area').classList.add('has-image');
+    };
+    reader.readAsDataURL(file);
+    // Transfer to file input
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    document.getElementById('file-input').files = dt.files;
+  }
+
+  function removeImage(e) {
+    e.stopPropagation();
+    document.getElementById('file-input').value = '';
+    document.getElementById('upload-placeholder').style.display = 'block';
+    document.getElementById('upload-preview').style.display = 'none';
+    document.getElementById('upload-area').classList.remove('has-image');
+  }
+
+  // Crop pills sync
+  function selectCrop(value, el) {
+    document.querySelectorAll('.crop-pill').forEach(p => p.classList.remove('selected'));
+    el.classList.add('selected');
+    document.getElementById('crop-select').value = value;
+  }
+  function syncPills(value) {
+    document.querySelectorAll('.crop-pill').forEach(p => p.classList.remove('selected'));
+    document.querySelectorAll('.crop-pill').forEach(p => {
+      if (p.onclick.toString().includes(`'${value}'`)) p.classList.add('selected');
+    });
+  }
+
+  // Loading
+  function showLoading(show) {
+    const overlay = document.getElementById('loading-overlay');
+    overlay.classList.toggle('active', show);
+    document.getElementById('detect-btn').disabled = show;
+  }
+  function setStatus(msg, pct) {
+    document.getElementById('loading-status').textContent = msg;
+    document.getElementById('progress-fill').style.width = pct + '%';
+  }
+
+  // Toast
+  function showToast(msg, type='success') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast' + (type === 'error' ? ' error' : '') + ' show';
+    setTimeout(() => t.classList.remove('show'), 3500);
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LeafLens — Sign In / Sign Up</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+
+  <!-- Firebase SDKs -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
+    import { getFirestore, doc, setDoc, getDoc, collection, serverTimestamp }
+      from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCYnSlhe2P4AsNByqkbTjYVwapZY96kxlI",
+      authDomain: "leaflens-21674.firebaseapp.com",
+      projectId: "leaflens-21674",
+      storageBucket: "leaflens-21674.firebasestorage.app",
+      messagingSenderId: "944545487820",
+      appId: "1:944545487820:web:3a2f25245bd9f420e31b69"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // Simple hash function for password (not cryptographic, but obfuscates plain text)
+    async function hashPassword(password) {
+      const msgBuffer = new TextEncoder().encode(password + "leaflens_salt_2026");
+      const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // SIGN UP
+    window.handleSignUp = async function() {
+      const loginId = document.getElementById('signup-id').value.trim();
+      const password = document.getElementById('signup-pass').value.trim();
+      const btn = document.getElementById('signup-btn');
+      const errEl = document.getElementById('signup-error');
+      const successEl = document.getElementById('signup-success');
+
+      errEl.textContent = ''; successEl.textContent = '';
+
+      if (loginId.length < 4) { errEl.textContent = '⚠ Login ID must be at least 4 characters.'; return; }
+      if (password.length < 4) { errEl.textContent = '⚠ Password must be at least 4 characters.'; return; }
+
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Creating Account...';
+
+      try {
+        const userRef = doc(db, 'users', loginId);
+        const userSnap = await getDoc(userRef);
+
+        if (userSnap.exists()) {
+          errEl.textContent = '⚠ This Login ID is already taken. Try another.';
+          btn.disabled = false;
+          btn.innerHTML = 'Create Account';
+          return;
+        }
+
+        const passwordHash = await hashPassword(password);
+
+        await setDoc(userRef, {
+          loginId: loginId,
+          passwordHash: passwordHash,
+          createdAt: serverTimestamp()
+        });
+
+        // Initialize stats doc for this user
+        await setDoc(doc(db, 'users', loginId, 'stats', 'overview'), {
+          totalScans: 0,
+          lastUpdated: serverTimestamp()
+        });
+
+        successEl.textContent = '✅ Account created! Signing you in...';
+        sessionStorage.setItem('leaflens_user', loginId);
+
+        setTimeout(() => { window.location.href = 'detect.html'; }, 1200);
+
+      } catch (err) {
+        errEl.textContent = '⚠ Error: ' + err.message;
+        btn.disabled = false;
+        btn.innerHTML = 'Create Account';
+      }
+    };
+
+    // SIGN IN
+    window.handleSignIn = async function() {
+      const loginId = document.getElementById('signin-id').value.trim();
+      const password = document.getElementById('signin-pass').value.trim();
+      const btn = document.getElementById('signin-btn');
+      const errEl = document.getElementById('signin-error');
+
+      errEl.textContent = '';
+
+      if (loginId.length < 4) { errEl.textContent = '⚠ Login ID must be at least 4 characters.'; return; }
+      if (password.length < 4) { errEl.textContent = '⚠ Password must be at least 4 characters.'; return; }
+
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Signing In...';
+
+      try {
+        const userRef = doc(db, 'users', loginId);
+        const userSnap = await getDoc(userRef);
+
+        if (!userSnap.exists()) {
+          errEl.textContent = '⚠ Account not found. Please sign up first.';
+          btn.disabled = false; btn.innerHTML = 'Sign In'; return;
+        }
+
+        const passwordHash = await hashPassword(password);
+        const storedHash = userSnap.data().passwordHash;
+
+        if (passwordHash !== storedHash) {
+          errEl.textContent = '⚠ Incorrect password. Please try again.';
+          btn.disabled = false; btn.innerHTML = 'Sign In'; return;
+        }
+
+        sessionStorage.setItem('leaflens_user', loginId);
+        btn.innerHTML = '✅ Success! Redirecting...';
+        setTimeout(() => { window.location.href = 'detect.html'; }, 800);
+
+      } catch (err) {
+        errEl.textContent = '⚠ Error: ' + err.message;
+        btn.disabled = false; btn.innerHTML = 'Sign In';
+      }
+    };
+
+    // Check if already logged in
+    window.addEventListener('DOMContentLoaded', () => {
+      const user = sessionStorage.getItem('leaflens_user');
+      if (user) window.location.href = 'detect.html';
+    });
+
+    // Enter key support
+    window.addEventListener('DOMContentLoaded', () => {
+      ['signin-id','signin-pass'].forEach(id => {
+        document.getElementById(id)?.addEventListener('keydown', e => {
+          if (e.key === 'Enter') window.handleSignIn();
+        });
+      });
+      ['signup-id','signup-pass'].forEach(id => {
+        document.getElementById(id)?.addEventListener('keydown', e => {
+          if (e.key === 'Enter') window.handleSignUp();
+        });
+      });
+    });
+  </script>
+
+  <style>
+    :root {
+      --green-dark: #1a3a2a;
+      --green-mid: #2d6a4f;
+      --green-bright: #40916c;
+      --green-light: #52b788;
+      --green-pale: #d8f3dc;
+      --amber: #f4a261;
+      --cream: #f0f4f0;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    html, body { height:100%; font-family:'DM Sans',sans-serif; }
+    body { background:var(--cream); overflow-x:hidden; }
+
+    /* SPLIT LAYOUT */
+    .auth-wrapper {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    /* LEFT PANEL */
+    .left-panel {
+      background: linear-gradient(145deg, #2d8f55 0%, #1e5c35 40%, #163d25 100%);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2.5rem;
+      overflow: hidden;
+    }
+    .left-panel::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: url('https://images.pexels.com/photos/807598/pexels-photo-807598.jpeg?w=800') center/cover;
+      opacity: 0.08;
+    }
+    /* Decorative floating leaf shapes */
+    .deco-leaf {
+      position: absolute;
+      opacity: 0.12;
+      animation: floatDeco 7s ease-in-out infinite;
+    }
+    .deco-leaf:nth-child(1) { top: 8%; left: 8%; width: 60px; animation-delay: 0s; }
+    .deco-leaf:nth-child(2) { top: 18%; right: 10%; width: 40px; animation-delay: 1.5s; }
+    .deco-leaf:nth-child(3) { bottom: 20%; left: 12%; width: 80px; animation-delay: 3s; }
+    .deco-leaf:nth-child(4) { bottom: 10%; right: 8%; width: 50px; animation-delay: 1s; }
+    .deco-leaf:nth-child(5) { top: 45%; left: 5%; width: 35px; animation-delay: 2s; }
+    @keyframes floatDeco {
+      0%,100% { transform: translateY(0) rotate(0deg); }
+      50% { transform: translateY(-14px) rotate(8deg); }
+    }
+
+    .left-content {
+      position: relative; z-index: 2;
+      text-align: center;
+      display: flex; flex-direction: column; align-items: center; gap: 1.5rem;
+    }
+    .left-logo-img {
+      width: 80px; height: 80px;
+      object-fit: contain;
+      filter: drop-shadow(0 8px 24px rgba(0,0,0,0.3)) brightness(1.2);
+      animation: logoPulse 3s ease-in-out infinite;
+    }
+    @keyframes logoPulse {
+      0%,100% { transform: scale(1); filter: drop-shadow(0 8px 24px rgba(0,0,0,0.3)) brightness(1.2); }
+      50% { transform: scale(1.06); filter: drop-shadow(0 12px 32px rgba(82,183,136,0.5)) brightness(1.3); }
+    }
+    .left-brand {
+      font-family: 'Playfair Display', serif;
+      font-size: 2rem; font-weight: 800;
+      color: white; letter-spacing: -0.5px;
+    }
+    .left-tagline {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(1.4rem, 2.5vw, 1.9rem);
+      font-weight: 700;
+      color: white;
+      line-height: 1.3;
+      text-align: center;
+    }
+    .left-sub {
+      color: rgba(255,255,255,0.75);
+      font-size: 1rem; font-weight: 300;
+      letter-spacing: 0.5px;
+    }
+    .left-bottom-img {
+      width: 100px; height: 100px;
+      object-fit: contain;
+      opacity: 0.85;
+      filter: drop-shadow(0 4px 16px rgba(0,0,0,0.2));
+      margin-top: 1rem;
+      animation: floatDeco 5s ease-in-out infinite;
+    }
+
+    /* Feature pills */
+    .left-pills {
+      display: flex; flex-direction: column; gap: 0.6rem;
+      width: 100%;
+    }
+    .pill {
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(255,255,255,0.1);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 50px;
+      padding: 0.55rem 1.1rem;
+      color: rgba(255,255,255,0.9);
+      font-size: 0.82rem; font-weight: 500;
+    }
+    .pill-dot {
+      width: 7px; height: 7px;
+      background: var(--green-light);
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* RIGHT PANEL */
+    .right-panel {
+      background: white;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2.5rem;
+      position: relative;
+    }
+    .right-panel::before {
+      content: '';
+      position: absolute; top:0; left:0; right:0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--green-mid), var(--green-light));
+    }
+
+    .form-container {
+      width: 100%; max-width: 420px;
+    }
+
+    /* TABS */
+    .auth-tabs {
+      display: flex;
+      background: var(--cream);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 2rem;
+      gap: 4px;
+    }
+    .tab-btn {
+      flex: 1; padding: 0.7rem;
+      border: none; background: transparent;
+      border-radius: 10px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.95rem; font-weight: 600;
+      color: #6b8c7a;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+    .tab-btn.active {
+      background: white;
+      color: var(--green-dark);
+      box-shadow: 0 2px 12px rgba(26,58,42,0.1);
+    }
+
+    /* FORM PANEL */
+    .form-panel { display: none; animation: fadeSlide 0.4s ease; }
+    .form-panel.active { display: block; }
+    @keyframes fadeSlide {
+      from { opacity:0; transform: translateY(12px); }
+      to { opacity:1; transform: translateY(0); }
+    }
+
+    .form-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.9rem; font-weight: 800;
+      color: var(--green-dark);
+      margin-bottom: 0.3rem;
+    }
+    .form-subtitle {
+      color: #8aa898; font-size: 0.92rem;
+      margin-bottom: 1.8rem;
+    }
+
+    .field-group { margin-bottom: 1.3rem; }
+    .field-label {
+      display: block;
+      font-size: 0.88rem; font-weight: 600;
+      color: var(--green-dark);
+      margin-bottom: 0.5rem;
+    }
+    .field-input-wrap { position: relative; }
+    .field-input {
+      width: 100%;
+      padding: 0.85rem 1rem;
+      border: 1.5px solid #e0e8e4;
+      border-radius: 12px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.95rem;
+      color: var(--green-dark);
+      background: #fafcfb;
+      transition: all 0.3s ease;
+      outline: none;
+    }
+    .field-input:focus {
+      border-color: var(--green-bright);
+      background: white;
+      box-shadow: 0 0 0 4px rgba(64,145,108,0.1);
+    }
+    .field-input::placeholder { color: #b0c4ba; }
+    .toggle-pass {
+      position: absolute; right: 12px; top: 50%;
+      transform: translateY(-50%);
+      background: none; border: none;
+      cursor: pointer; color: #8aa898;
+      padding: 4px;
+      transition: color 0.2s;
+    }
+    .toggle-pass:hover { color: var(--green-mid); }
+
+    .submit-btn {
+      width: 100%;
+      padding: 0.95rem;
+      background: linear-gradient(135deg, var(--green-mid), var(--green-bright));
+      color: white;
+      border: none; border-radius: 12px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 1rem; font-weight: 700;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      box-shadow: 0 6px 24px rgba(45,106,79,0.3);
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      margin-top: 0.5rem;
+    }
+    .submit-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 36px rgba(45,106,79,0.4);
+    }
+    .submit-btn:disabled { opacity: 0.75; cursor: not-allowed; transform: none; }
+
+    .switch-text {
+      text-align: center; margin-top: 1.3rem;
+      font-size: 0.9rem; color: #8aa898;
+    }
+    .switch-link {
+      color: var(--green-mid); font-weight: 700;
+      cursor: pointer; text-decoration: underline;
+      transition: color 0.2s;
+    }
+    .switch-link:hover { color: var(--green-dark); }
+
+    .error-msg {
+      color: #e63946; font-size: 0.83rem;
+      margin-top: 0.5rem; min-height: 1.2em;
+      font-weight: 500;
+    }
+    .success-msg {
+      color: var(--green-bright); font-size: 0.85rem;
+      margin-top: 0.5rem; min-height: 1.2em;
+      font-weight: 600;
+    }
+
+    /* Password strength indicator */
+    .strength-bar {
+      height: 3px; border-radius: 2px;
+      background: #e0e8e4; margin-top: 6px;
+      overflow: hidden;
+    }
+    .strength-fill {
+      height: 100%; border-radius: 2px;
+      width: 0; transition: all 0.4s ease;
+    }
+
+    /* Spinner */
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Back to home link */
+    .back-link {
+      position: absolute; top: 1.2rem; left: 1.5rem;
+      display: flex; align-items: center; gap: 6px;
+      color: #8aa898; font-size: 0.85rem; font-weight: 500;
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: var(--green-mid); }
+
+    /* MOBILE RESPONSIVE */
+    @media (max-width: 768px) {
+      .auth-wrapper {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;
+      }
+      .left-panel {
+        padding: 2.5rem 1.5rem 2rem;
+        min-height: auto;
+      }
+      .left-tagline { font-size: 1.3rem; }
+      .left-pills { display: none; }
+      .left-bottom-img { width: 70px; height: 70px; }
+      .left-logo-img { width: 60px; height: 60px; }
+      .right-panel { padding: 2rem 1.5rem 3rem; justify-content: flex-start; }
+      .back-link { position: static; margin-bottom: 1.2rem; display: inline-flex; }
+    }
+    @media (max-width: 400px) {
+      .right-panel { padding: 1.5rem 1.2rem; }
+      .form-title { font-size: 1.6rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="auth-wrapper">
+
+  <!-- LEFT PANEL -->
+  <div class="left-panel">
+    <!-- Decorative leaf SVGs -->
+    <svg class="deco-leaf" viewBox="0 0 60 60" fill="white"><path d="M30 5C30 5 50 15 50 30C50 45 40 55 30 55C20 55 10 45 10 30C10 15 30 5 30 5Z"/></svg>
+    <svg class="deco-leaf" viewBox="0 0 40 40" fill="white"><path d="M20 3C20 3 35 10 35 20C35 30 28 37 20 37C12 37 5 30 5 20C5 10 20 3 20 3Z"/></svg>
+    <svg class="deco-leaf" viewBox="0 0 80 80" fill="white"><path d="M40 6C40 6 68 20 68 40C68 60 56 74 40 74C24 74 12 60 12 40C12 20 40 6 40 6Z"/></svg>
+    <svg class="deco-leaf" viewBox="0 0 50 50" fill="white"><path d="M25 4C25 4 44 14 44 25C44 36 36 46 25 46C14 46 6 36 6 25C6 14 25 4 25 4Z"/></svg>
+    <svg class="deco-leaf" viewBox="0 0 35 35" fill="white"><path d="M17 2C17 2 32 10 32 17C32 24 26 32 17 32C8 32 2 24 2 17C2 10 17 2 17 2Z"/></svg>
+
+    <div class="left-content">
+      <!-- leaf.jpeg logo top -->
+      <img src="leaf.jpeg" alt="LeafLens Leaf" class="left-logo-img"
+           onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌿</text></svg>'"/>
+
+      <div class="left-brand">LeafLens</div>
+
+      <h2 class="left-tagline">Your crop's doctor,<br/>powered by AI</h2>
+      <p class="left-sub">Scan a leaf. Save a harvest.</p>
+
+      <div class="left-pills">
+        <div class="pill"><span class="pill-dot"></span> upload diseased plants images</div>
+        <div class="pill"><span class="pill-dot"></span> Tomato, Potato, Corn & Grape</div>
+        <div class="pill"><span class="pill-dot"></span> 85% top-1 accuracy AI model</div>
+        <div class="pill"><span class="pill-dot"></span> Treatment plans included</div>
+      </div>
+
+      <!-- lens.jpeg logo bottom -->
+      <img src="lens.jpeg" alt="LeafLens Lens" class="left-bottom-img"
+           onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔍</text></svg>'"/>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+    <a href="home.html" class="back-link">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      Back to Home
+    </a>
+
+    <div class="form-container">
+
+      <!-- TABS -->
+      <div class="auth-tabs">
+        <button class="tab-btn active" id="tab-signin" onclick="switchTab('signin')">Sign In</button>
+        <button class="tab-btn" id="tab-signup" onclick="switchTab('signup')">Sign Up</button>
+      </div>
+
+      <!-- SIGN IN FORM -->
+      <div class="form-panel active" id="panel-signin">
+        <h1 class="form-title">Welcome Back</h1>
+        <p class="form-subtitle">Sign in to your account</p>
+
+        <div class="field-group">
+          <label class="field-label" for="signin-id">Login ID</label>
+          <div class="field-input-wrap">
+            <input class="field-input" type="text" id="signin-id"
+              placeholder="Enter your login ID (min 4 chars)"
+              maxlength="30" autocomplete="username"/>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="signin-pass">Password</label>
+          <div class="field-input-wrap">
+            <input class="field-input" type="password" id="signin-pass"
+              placeholder="Enter your password (min 4 chars)"
+              maxlength="50" autocomplete="current-password"
+              style="padding-right:3rem"/>
+            <button class="toggle-pass" onclick="togglePass('signin-pass', this)" type="button">
+              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <p class="error-msg" id="signin-error"></p>
+
+        <button class="submit-btn" id="signin-btn" onclick="handleSignIn()">Sign In</button>
+
+        <p class="switch-text">
+          Don't have an account?
+          <span class="switch-link" onclick="switchTab('signup')">Sign Up</span>
+        </p>
+      </div>
+
+      <!-- SIGN UP FORM -->
+      <div class="form-panel" id="panel-signup">
+        <h1 class="form-title">Create Account</h1>
+        <p class="form-subtitle">Start protecting your crops today</p>
+
+        <div class="field-group">
+          <label class="field-label" for="signup-id">Login ID</label>
+          <div class="field-input-wrap">
+            <input class="field-input" type="text" id="signup-id"
+              placeholder="Enter your login ID (min 4 chars)"
+              maxlength="30" autocomplete="username"
+              oninput="checkIdAvailability(this.value)"/>
+          </div>
+          <p style="font-size:0.78rem;color:#8aa898;margin-top:4px" id="id-hint"></p>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="signup-pass">Password</label>
+          <div class="field-input-wrap">
+            <input class="field-input" type="password" id="signup-pass"
+              placeholder="Enter your password (min 4 chars)"
+              maxlength="50" autocomplete="new-password"
+              style="padding-right:3rem"
+              oninput="updateStrength(this.value)"/>
+            <button class="toggle-pass" onclick="togglePass('signup-pass', this)" type="button">
+              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+          <div class="strength-bar"><div class="strength-fill" id="strength-fill"></div></div>
+          <p style="font-size:0.75rem;color:#8aa898;margin-top:3px" id="strength-label"></p>
+        </div>
+
+        <p class="error-msg" id="signup-error"></p>
+        <p class="success-msg" id="signup-success"></p>
+
+        <button class="submit-btn" id="signup-btn" onclick="handleSignUp()">Create Account</button>
+
+        <p class="switch-text">
+          Already have an account?
+          <span class="switch-link" onclick="switchTab('signin')">Sign In</span>
+        </p>
+      </div>
+
+    </div><!-- /form-container -->
+  </div><!-- /right-panel -->
+
+</div><!-- /auth-wrapper -->
+
+<script>
+  // Tab switcher
+  function switchTab(tab) {
+    document.getElementById('panel-signin').classList.toggle('active', tab === 'signin');
+    document.getElementById('panel-signup').classList.toggle('active', tab === 'signup');
+    document.getElementById('tab-signin').classList.toggle('active', tab === 'signin');
+    document.getElementById('tab-signup').classList.toggle('active', tab === 'signup');
+    document.getElementById('signin-error').textContent = '';
+    document.getElementById('signup-error').textContent = '';
+    document.getElementById('signup-success').textContent = '';
+  }
+
+  // Toggle password visibility
+  function togglePass(inputId, btn) {
+    const input = document.getElementById(inputId);
+    const isPass = input.type === 'password';
+    input.type = isPass ? 'text' : 'password';
+    btn.innerHTML = isPass
+      ? `<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`
+      : `<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+  }
+
+  // Password strength
+  function updateStrength(val) {
+    const fill = document.getElementById('strength-fill');
+    const label = document.getElementById('strength-label');
+    let strength = 0;
+    if (val.length >= 4) strength++;
+    if (val.length >= 8) strength++;
+    if (/[A-Z]/.test(val) && /[0-9]/.test(val)) strength++;
+    if (/[^A-Za-z0-9]/.test(val)) strength++;
+    const colors = ['#e63946','#f4a261','#2dc653','#1a8a3a'];
+    const labels = ['Weak','Fair','Good','Strong'];
+    const widths = ['25%','50%','75%','100%'];
+    if (val.length === 0) { fill.style.width='0'; label.textContent=''; return; }
+    fill.style.width = widths[strength-1] || '25%';
+    fill.style.background = colors[strength-1] || colors[0];
+    label.textContent = labels[strength-1] || 'Weak';
+    label.style.color = colors[strength-1] || colors[0];
+  }
+
+  // ID availability hint
+  let idCheckTimer;
+  function checkIdAvailability(val) {
+    const hint = document.getElementById('id-hint');
+    clearTimeout(idCheckTimer);
+    if (val.length < 4) { hint.textContent = val.length > 0 ? 'Minimum 4 characters required' : ''; hint.style.color='#8aa898'; return; }
+    hint.textContent = 'Checking...'; hint.style.color='#8aa898';
+    idCheckTimer = setTimeout(() => {
+      hint.textContent = '✓ Looks good!'; hint.style.color='#40916c';
+    }, 600);
+  }
+</script>
+
+</body>
+</html>

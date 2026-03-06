@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LeafLens — Detection Result</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root { --green-dark:#1a3a2a; --green-mid:#2d6a4f; --green-bright:#40916c; --green-light:#52b788; --green-pale:#d8f3dc; --amber:#f4a261; --red:#e63946; --cream:#f0f4f0; }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'DM Sans',sans-serif; background:linear-gradient(180deg,#ffffff 0%,#eaf4ee 40%,#d8f0e0 100%); min-height:100vh; color:var(--green-dark); }
+    .navbar { background:rgba(255,255,255,0.92); backdrop-filter:blur(16px); border-bottom:1px solid rgba(64,145,108,0.1); position:sticky; top:0; z-index:100; box-shadow:0 2px 20px rgba(26,58,42,0.07); }
+    .nav-inner { max-width:1100px; margin:0 auto; padding:0 1.5rem; height:65px; display:flex; align-items:center; justify-content:space-between; }
+    .nav-logo { display:flex; align-items:center; gap:9px; text-decoration:none; }
+    .nav-logo img { width:32px; height:32px; object-fit:contain; }
+    .nav-logo span { font-family:'Playfair Display',serif; font-size:1.35rem; font-weight:800; color:var(--green-dark); }
+    .nav-links { display:flex; align-items:center; gap:0.3rem; }
+    .nav-link { display:flex; align-items:center; gap:6px; padding:0.5rem 0.9rem; border-radius:10px; font-size:0.88rem; font-weight:500; color:#5a7a6a; text-decoration:none; transition:all 0.2s; border:none; background:none; cursor:pointer; font-family:'DM Sans',sans-serif; }
+    .nav-link:hover { background:rgba(64,145,108,0.1); color:var(--green-mid); }
+    .nav-link svg { width:16px; height:16px; }
+    .nav-logout { display:flex; align-items:center; gap:6px; padding:0.5rem 0.9rem; border-radius:10px; font-size:0.88rem; font-weight:500; color:#e63946; background:none; border:none; cursor:pointer; font-family:'DM Sans',sans-serif; transition:all 0.2s; }
+    .nav-logout:hover { background:rgba(230,57,70,0.08); }
+    .hamburger { display:none; flex-direction:column; gap:5px; background:none; border:none; cursor:pointer; padding:6px; }
+    .hamburger span { display:block; width:24px; height:2.5px; background:var(--green-dark); border-radius:2px; }
+    .mobile-menu { display:none; flex-direction:column; background:white; border-bottom:1px solid rgba(64,145,108,0.1); padding:1rem 1.5rem; gap:0.4rem; }
+    .mobile-menu.open { display:flex; }
+    .mobile-menu a, .mobile-menu button { display:flex; align-items:center; gap:8px; padding:0.7rem 1rem; border-radius:10px; font-size:0.92rem; font-weight:500; color:var(--green-dark); text-decoration:none; background:none; border:none; cursor:pointer; font-family:'DM Sans',sans-serif; transition:background 0.2s; }
+    .mobile-menu a:hover, .mobile-menu button:hover { background:rgba(64,145,108,0.08); }
+    .main { max-width:760px; margin:0 auto; padding:2.5rem 1.5rem 4rem; }
+    .back-btn { display:inline-flex; align-items:center; gap:8px; color:var(--green-mid); font-weight:600; font-size:0.9rem; text-decoration:none; margin-bottom:1.8rem; padding:0.5rem 1rem; border-radius:10px; border:1.5px solid rgba(64,145,108,0.2); background:white; transition:all 0.25s ease; animation:fadeInDown 0.5s ease; }
+    .back-btn:hover { background:rgba(64,145,108,0.07); border-color:var(--green-bright); transform:translateX(-3px); }
+    .result-hero { border-radius:24px; overflow:hidden; box-shadow:0 16px 56px rgba(26,58,42,0.13); margin-bottom:1.5rem; animation:fadeInUp 0.6s ease 0.1s both; }
+    .result-hero-top { padding:2rem 2rem 1.5rem; display:flex; gap:1.5rem; align-items:flex-start; flex-wrap:wrap; }
+    .result-hero-top.healthy { background:linear-gradient(135deg,#e8f7ee,#d0f0dc); }
+    .result-hero-top.diseased { background:linear-gradient(135deg,#fff5f0,#ffe8d6); }
+    .result-hero-top.unknown { background:linear-gradient(135deg,#f5f5f5,#ececec); }
+    .result-img-wrap { width:140px; height:140px; flex-shrink:0; border-radius:18px; overflow:hidden; box-shadow:0 8px 28px rgba(0,0,0,0.15); border:3px solid white; }
+    .result-img-wrap img { width:100%; height:100%; object-fit:cover; }
+    .result-img-placeholder { width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,var(--green-pale),#c8ecd4); font-size:3.5rem; }
+    .result-info { flex:1; min-width:200px; }
+    .result-status-badge { display:inline-flex; align-items:center; gap:6px; padding:0.3rem 0.9rem; border-radius:50px; font-size:0.78rem; font-weight:700; letter-spacing:0.5px; text-transform:uppercase; margin-bottom:0.7rem; }
+    .badge-healthy { background:rgba(45,106,79,0.15); color:var(--green-mid); }
+    .badge-diseased { background:rgba(230,57,70,0.12); color:#c1121f; }
+    .badge-unknown { background:rgba(100,100,100,0.12); color:#555; }
+    .result-disease-name { font-family:'Playfair Display',serif; font-size:clamp(1.4rem,3vw,1.9rem); font-weight:800; color:var(--green-dark); line-height:1.2; margin-bottom:0.5rem; }
+    .result-crop-tag { display:inline-flex; align-items:center; gap:5px; background:rgba(255,255,255,0.7); border-radius:50px; padding:0.3rem 0.8rem; font-size:0.82rem; font-weight:600; color:var(--green-mid); margin-bottom:0.8rem; }
+    .result-description { font-size:0.9rem; color:#5a7a6a; line-height:1.65; }
+    .metrics-row { display:grid; grid-template-columns:repeat(3,1fr); background:white; border-top:1px solid rgba(64,145,108,0.08); }
+    .metric-item { padding:1.2rem 1.5rem; text-align:center; border-right:1px solid rgba(64,145,108,0.08); }
+    .metric-item:last-child { border-right:none; }
+    .metric-label { font-size:0.75rem; color:#8aa898; font-weight:600; letter-spacing:0.5px; text-transform:uppercase; margin-bottom:0.4rem; }
+    .metric-value { font-family:'Playfair Display',serif; font-size:1.6rem; font-weight:800; line-height:1; }
+    .metric-sub { font-size:0.75rem; color:#8aa898; margin-top:3px; }
+    .confidence-ring-wrap { position:relative; display:inline-flex; align-items:center; justify-content:center; }
+    .ring-svg { width:56px; height:56px; transform:rotate(-90deg); }
+    .ring-bg { fill:none; stroke:#e0ede6; stroke-width:5; }
+    .ring-fill { fill:none; stroke-width:5; stroke-linecap:round; transition:stroke-dashoffset 1.5s ease; }
+    .ring-text { position:absolute; font-family:'Playfair Display',serif; font-size:0.75rem; font-weight:800; color:var(--green-dark); }
+    .sev-high { color:#c1121f; } .sev-medium { color:#e76f00; } .sev-low { color:var(--green-mid); } .sev-none { color:var(--green-bright); }
+    .section-card { background:white; border-radius:20px; padding:1.8rem; margin-bottom:1.2rem; box-shadow:0 4px 24px rgba(26,58,42,0.07); border:1px solid rgba(64,145,108,0.08); animation:fadeInUp 0.6s ease both; }
+    .section-card-title { display:flex; align-items:center; gap:10px; font-family:'Playfair Display',serif; font-size:1.15rem; font-weight:800; color:var(--green-dark); margin-bottom:1.2rem; }
+    .title-icon-wrap { width:36px; height:36px; background:linear-gradient(135deg,rgba(64,145,108,0.12),rgba(82,183,136,0.08)); border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+    .treatment-list { display:flex; flex-direction:column; gap:0.8rem; }
+    .treatment-step { display:flex; align-items:flex-start; gap:12px; padding:0.9rem 1rem; border-radius:14px; background:linear-gradient(135deg,rgba(64,145,108,0.04),rgba(82,183,136,0.02)); border:1px solid rgba(64,145,108,0.08); transition:all 0.3s ease; }
+    .treatment-step:hover { background:linear-gradient(135deg,rgba(64,145,108,0.08),rgba(82,183,136,0.04)); transform:translateX(4px); border-color:rgba(64,145,108,0.18); }
+    .step-num { width:26px; height:26px; flex-shrink:0; background:linear-gradient(135deg,var(--green-mid),var(--green-bright)); color:white; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:0.75rem; font-weight:700; }
+    .step-text { font-size:0.9rem; color:#3a5a48; line-height:1.55; padding-top:3px; }
+    .scan-again-btn { width:100%; padding:1rem; background:linear-gradient(135deg,var(--green-mid),var(--green-bright)); color:white; border:none; border-radius:14px; font-family:'DM Sans',sans-serif; font-size:1rem; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px; transition:all 0.3s ease; box-shadow:0 8px 28px rgba(45,106,79,0.3); text-decoration:none; margin-bottom:1rem; animation:fadeInUp 0.6s ease 0.5s both; }
+    .scan-again-btn:hover { transform:translateY(-3px); box-shadow:0 16px 44px rgba(45,106,79,0.4); }
+    .view-history-btn { width:100%; padding:0.9rem; background:white; color:var(--green-mid); border:1.5px solid rgba(64,145,108,0.25); border-radius:14px; font-family:'DM Sans',sans-serif; font-size:0.95rem; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; transition:all 0.3s ease; text-decoration:none; margin-bottom:1rem; animation:fadeInUp 0.6s ease 0.6s both; }
+    .view-history-btn:hover { background:rgba(64,145,108,0.06); border-color:var(--green-bright); }
+
+    /* GENERATE REPORT BUTTON */
+    .report-btn { width:100%; padding:1rem; background:linear-gradient(135deg,#1a3a2a,#2d6a4f); color:white; border:none; border-radius:14px; font-family:'DM Sans',sans-serif; font-size:1rem; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px; transition:all 0.3s ease; box-shadow:0 8px 28px rgba(26,58,42,0.3); margin-bottom:1rem; animation:fadeInUp 0.6s ease 0.7s both; position:relative; overflow:hidden; }
+    .report-btn:hover:not(:disabled) { transform:translateY(-3px); box-shadow:0 16px 44px rgba(26,58,42,0.4); }
+    .report-btn:disabled { opacity:0.7; cursor:not-allowed; transform:none; }
+    .report-btn-shine { position:absolute; top:0; left:-100%; width:60%; height:100%; background:linear-gradient(90deg,transparent,rgba(255,255,255,0.15),transparent); transition:left 0.5s ease; }
+    .report-btn:hover .report-btn-shine { left:150%; }
+
+    .healthy-icon { width:80px; height:80px; margin:0 auto 1rem; background:linear-gradient(135deg,var(--green-mid),var(--green-bright)); border-radius:50%; display:flex; align-items:center; justify-content:center; box-shadow:0 12px 36px rgba(45,106,79,0.3); animation:popIn 0.6s cubic-bezier(0.175,0.885,0.32,1.275); }
+    @keyframes popIn { from{transform:scale(0);opacity:0} to{transform:scale(1);opacity:1} }
+    @keyframes fadeInDown { from{opacity:0;transform:translateY(-20px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes fadeInUp { from{opacity:0;transform:translateY(24px)} to{opacity:1;transform:translateY(0)} }
+
+    /* SPINNER */
+    .spinner { width:18px; height:18px; border:2.5px solid rgba(255,255,255,0.4); border-top-color:white; border-radius:50%; animation:spin 0.7s linear infinite; display:inline-block; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+
+    /* PDF PRINT STYLES — hidden until print */
+    @media print {
+      body { background:white !important; }
+      .navbar, .back-btn, .scan-again-btn, .view-history-btn, .report-btn, .no-print { display:none !important; }
+      .main { padding:0 !important; max-width:100% !important; }
+      .result-hero, .section-card { box-shadow:none !important; border:1px solid #e0e0e0 !important; }
+      .treatment-step:hover { transform:none !important; }
+      @page { size:A4; margin:15mm; }
+    }
+
+    @media(max-width:768px) { .nav-links{display:none} .hamburger{display:flex} .metrics-row{grid-template-columns:repeat(3,1fr)} .result-hero-top{gap:1rem} .result-img-wrap{width:110px;height:110px} .main{padding:2rem 1rem 4rem} }
+    @media(max-width:480px) { .metric-value{font-size:1.3rem} .result-img-wrap{width:90px;height:90px} .metric-item{padding:.9rem .5rem} }
+  </style>
+</head>
+<body>
+<nav class="navbar">
+  <div class="nav-inner">
+    <a href="detect.html" class="nav-logo"><img src="leaf.jpeg" alt="LeafLens" onerror="this.style.display='none'"/><span>LeafLens</span></a>
+    <div class="nav-links">
+      <a href="detect.html" class="nav-link"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>Detect</a>
+      <a href="history.html" class="nav-link"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>History</a>
+      <a href="lib.html" class="nav-link"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>Library</a>
+      <a href="stat.html" class="nav-link"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Stats</a>
+      <button class="nav-logout" onclick="sessionStorage.removeItem('leaflens_user');window.location.href='home.html'"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Logout</button>
+    </div>
+    <button class="hamburger" onclick="document.getElementById('mob-menu').classList.toggle('open')"><span></span><span></span><span></span></button>
+  </div>
+  <div class="mobile-menu" id="mob-menu">
+    <a href="detect.html"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>Detect</a>
+    <a href="history.html"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>History</a>
+    <a href="lib.html"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>Library</a>
+    <a href="stat.html"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Stats</a>
+    <button onclick="sessionStorage.removeItem('leaflens_user');window.location.href='home.html'"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Logout</button>
+  </div>
+</nav>
+
+<main class="main" id="main-content">
+  <div style="text-align:center;padding:4rem 0;color:#8aa898">
+    <div style="font-size:2rem;margin-bottom:1rem">🌿</div>
+    <p>Loading result...</p>
+  </div>
+</main>
+
+<script>
+  if (!sessionStorage.getItem('leaflens_user')) window.location.href = 'login.html';
+
+  const resultRaw = sessionStorage.getItem('leaflens_result');
+  if (!resultRaw) {
+    document.getElementById('main-content').innerHTML = `
+      <a href="detect.html" class="back-btn"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to Detect</a>
+      <div style="text-align:center;padding:4rem 0">
+        <div style="font-size:3rem;margin-bottom:1rem">🍃</div>
+        <p style="font-size:1.1rem;color:#5a7a6a;font-weight:600">No result found.</p>
+        <p style="font-size:0.9rem;color:#8aa898;margin-top:0.4rem">Please run a detection first.</p>
+      </div>`;
+  } else {
+    const data = JSON.parse(resultRaw);
+    renderResult(data);
+  }
+
+  function getSeverityClass(sev) {
+    if (sev==='High') return 'sev-high';
+    if (sev==='Medium') return 'sev-medium';
+    if (sev==='Low') return 'sev-low';
+    return 'sev-none';
+  }
+  function cropEmoji(crop) {
+    return {tomato:'🍅',potato:'🥔',corn:'🌽',grape:'🍇'}[crop] || '🌿';
+  }
+
+  function renderResult(data) {
+    const isHealthy = data.isHealthy;
+    const confidence = data.confidence || 0;
+    const severity = data.severity || 'Unknown';
+    const heroClass = isHealthy ? 'healthy' : (severity==='Unknown' ? 'unknown' : 'diseased');
+    const badgeClass = isHealthy ? 'badge-healthy' : 'badge-diseased';
+    const badgeText = isHealthy ? '✅ Healthy Plant' : '⚠ Disease Detected';
+    const circumference = 2 * Math.PI * 22;
+    const dashOffset = circumference - (confidence/100)*circumference;
+    const ringColor = isHealthy ? '#2d6a4f' : (confidence>70 ? '#e63946' : '#f4a261');
+    const treatItems = (data.treatment||[]).map((t,i)=>`
+      <div class="treatment-step">
+        <div class="step-num">${i+1}</div>
+        <p class="step-text">${t}</p>
+      </div>`).join('');
+    const imgHtml = data.imageUrl
+      ? `<img src="${data.imageUrl}" alt="Scanned leaf" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"/>
+         <div class="result-img-placeholder" style="display:none">🍃</div>`
+      : `<div class="result-img-placeholder">🍃</div>`;
+    const scanDate = new Date().toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'});
+    const scanTime = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+    const backHref = data.fromHistory ? 'history.html' : 'detect.html';
+    const backLabel = data.fromHistory ? '← Back to History' : '← Back to Detect';
+
+    document.getElementById('main-content').innerHTML = `
+      <a href="${backHref}" class="back-btn no-print">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        ${backLabel}
+      </a>
+
+      <!-- RESULT HERO -->
+      <div class="result-hero" id="result-hero">
+        <div class="result-hero-top ${heroClass}">
+          <div class="result-img-wrap">${imgHtml}</div>
+          <div class="result-info">
+            <span class="result-status-badge ${badgeClass}">${badgeText}</span>
+            <h1 class="result-disease-name">${data.diseaseName||'Result'}</h1>
+            ${data.cropType ? `<div class="result-crop-tag">${cropEmoji(data.cropType)} ${data.cropType.charAt(0).toUpperCase()+data.cropType.slice(1)}</div>` : ''}
+            <p class="result-description">${data.description||''}</p>
+          </div>
+        </div>
+        <div class="metrics-row">
+          <div class="metric-item">
+            <p class="metric-label">Confidence</p>
+            <div class="confidence-ring-wrap">
+              <svg class="ring-svg" viewBox="0 0 50 50">
+                <circle class="ring-bg" cx="25" cy="25" r="22"/>
+                <circle class="ring-fill" id="ring-fill" cx="25" cy="25" r="22"
+                  stroke="${ringColor}" stroke-dasharray="${circumference}" stroke-dashoffset="${circumference}"/>
+              </svg>
+              <span class="ring-text">${confidence}%</span>
+            </div>
+          </div>
+          <div class="metric-item">
+            <p class="metric-label">Severity</p>
+            <p class="metric-value ${getSeverityClass(severity)}">${severity}</p>
+            <p class="metric-sub">${isHealthy?'No action needed':'Act promptly'}</p>
+          </div>
+          <div class="metric-item">
+            <p class="metric-label">Crop</p>
+            <p class="metric-value" style="font-size:1.8rem">${cropEmoji(data.cropType)}</p>
+            <p class="metric-sub">${data.cropType?data.cropType.charAt(0).toUpperCase()+data.cropType.slice(1):'—'}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- TREATMENT / HEALTHY -->
+      ${!isHealthy ? `
+      <div class="section-card" style="animation-delay:0.25s">
+        <div class="section-card-title">
+          <div class="title-icon-wrap"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" width="20" height="20"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+          Recommended Treatment
+        </div>
+        <div class="treatment-list">${treatItems}</div>
+      </div>` : `
+      <div class="section-card" style="animation-delay:0.25s;text-align:center">
+        <div class="healthy-icon"><svg width="40" height="40" fill="none" stroke="white" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
+        <h2 style="font-family:'Playfair Display',serif;font-size:1.4rem;font-weight:800;color:var(--green-dark);margin-bottom:0.5rem">Your crop is healthy! 🎉</h2>
+        <p style="color:#5a7a6a;font-size:0.92rem;line-height:1.6">No disease detected. Continue regular care and monitor your crops periodically for best yields.</p>
+      </div>`}
+
+      <!-- TIPS -->
+      <div class="section-card" style="animation-delay:0.35s">
+        <div class="section-card-title">
+          <div class="title-icon-wrap"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+          Helpful Tips
+        </div>
+        <div class="treatment-list">
+          <div class="treatment-step"><div class="step-num">💡</div><p class="step-text">For best detection accuracy, photograph the leaf in natural daylight with the affected area clearly visible and in focus.</p></div>
+          <div class="treatment-step"><div class="step-num">📋</div><p class="step-text">This result is saved in your scan history. You can view it anytime from the History page.</p></div>
+          <div class="treatment-step"><div class="step-num">📄</div><p class="step-text">Use the Generate Report button below to download a full A4 PDF report of this detection for your records.</p></div>
+        </div>
+      </div>
+
+      <!-- SCAN INFO -->
+      <div class="section-card" style="animation-delay:0.4s">
+        <div class="section-card-title">
+          <div class="title-icon-wrap"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>
+          Scan Information
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+          <div style="background:#f8faf9;border-radius:12px;padding:0.9rem 1rem">
+            <p style="font-size:0.72rem;color:#8aa898;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:0.3rem">Date</p>
+            <p style="font-size:0.9rem;font-weight:600;color:var(--green-dark)">${scanDate}</p>
+          </div>
+          <div style="background:#f8faf9;border-radius:12px;padding:0.9rem 1rem">
+            <p style="font-size:0.72rem;color:#8aa898;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:0.3rem">Time</p>
+            <p style="font-size:0.9rem;font-weight:600;color:var(--green-dark)">${scanTime}</p>
+          </div>
+          <div style="background:#f8faf9;border-radius:12px;padding:0.9rem 1rem">
+            <p style="font-size:0.72rem;color:#8aa898;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:0.3rem">User</p>
+            <p style="font-size:0.9rem;font-weight:600;color:var(--green-dark)">${sessionStorage.getItem('leaflens_user')||'—'}</p>
+          </div>
+          <div style="background:#f8faf9;border-radius:12px;padding:0.9rem 1rem">
+            <p style="font-size:0.72rem;color:#8aa898;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:0.3rem">Scan ID</p>
+            <p style="font-size:0.78rem;font-weight:600;color:#8aa898;word-break:break-all">${data.scanId||'—'}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ACTION BUTTONS -->
+      <a href="detect.html" class="scan-again-btn no-print">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        Scan Another Leaf
+      </a>
+      <a href="history.html" class="view-history-btn no-print">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        View Scan History
+      </a>
+
+      <!-- GENERATE REPORT BUTTON -->
+      <button class="report-btn no-print" id="report-btn" onclick="generateReport()">
+        <div class="report-btn-shine"></div>
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="12" y1="18" x2="12" y2="12"/>
+          <line x1="9" y1="15" x2="15" y2="15"/>
+        </svg>
+        Generate & Download Report (PDF)
+      </button>
+    `;
+
+    // Animate confidence ring
+    setTimeout(() => {
+      const ring = document.getElementById('ring-fill');
+      if (ring) ring.style.strokeDashoffset = dashOffset;
+    }, 400);
+  }
+
+  // ============================================================
+  // GENERATE PDF REPORT — uses browser print-to-PDF
+  // Works on desktop (Chrome/Edge/Firefox) AND Android Chrome
+  // ============================================================
+  function generateReport() {
+    const btn = document.getElementById('report-btn');
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner"></span> Preparing report...`;
+
+    const data = JSON.parse(sessionStorage.getItem('leaflens_result') || '{}');
+    const user = sessionStorage.getItem('leaflens_user') || '—';
+    const scanDate = new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    const scanTime = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+    const treatmentRows = (data.treatment||[]).map((t,i)=>`
+      <tr>
+        <td style="width:32px;vertical-align:top;padding:8px 10px 8px 0">
+          <div style="width:26px;height:26px;background:linear-gradient(135deg,#2d6a4f,#40916c);color:white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">${i+1}</div>
+        </td>
+        <td style="padding:8px 0;font-size:13px;color:#3a5a48;line-height:1.6">${t}</td>
+      </tr>`).join('');
+
+    const statusColor = data.isHealthy ? '#2d6a4f' : '#c1121f';
+    const statusBg = data.isHealthy ? '#e8f7ee' : '#fff0f0';
+    const statusText = data.isHealthy ? '✅ HEALTHY PLANT' : '⚠ DISEASE DETECTED';
+    const sevColor = data.severity==='High' ? '#c1121f' : data.severity==='Medium' ? '#c75000' : '#2d6a4f';
+
+    const reportHTML = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8"/>
+<title>LeafLens Report — ${data.diseaseName||'Result'}</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'DM Sans',sans-serif; color:#1a3a2a; background:white; font-size:13px; }
+  @page { size:A4; margin:12mm 14mm; }
+
+  /* HEADER */
+  .report-header { display:flex; align-items:center; justify-content:space-between; padding-bottom:14px; border-bottom:3px solid #2d6a4f; margin-bottom:18px; }
+  .brand { display:flex; align-items:center; gap:10px; }
+  .brand-name { font-family:'Playfair Display',serif; font-size:22px; font-weight:800; color:#1a3a2a; }
+  .brand-sub { font-size:10px; color:#6b8c7a; letter-spacing:1px; text-transform:uppercase; margin-top:2px; }
+  .report-meta { text-align:right; font-size:11px; color:#6b8c7a; line-height:1.6; }
+
+  /* TITLE BAND */
+  .title-band { background:linear-gradient(135deg,#1a3a2a,#2d6a4f); color:white; border-radius:12px; padding:16px 20px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; }
+  .title-band h1 { font-family:'Playfair Display',serif; font-size:20px; font-weight:800; }
+  .title-band-sub { font-size:11px; opacity:0.75; margin-top:3px; }
+  .status-chip { padding:6px 14px; border-radius:50px; font-size:11px; font-weight:700; letter-spacing:0.5px; background:${statusBg}; color:${statusColor}; }
+
+  /* MAIN GRID */
+  .main-grid { display:grid; grid-template-columns:160px 1fr; gap:16px; margin-bottom:16px; }
+  .img-box { width:160px; height:160px; border-radius:14px; overflow:hidden; border:2px solid #e0ede6; }
+  .img-box img { width:100%; height:100%; object-fit:cover; }
+  .img-placeholder { width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#e8f7ee,#d0f0dc); font-size:48px; }
+  .info-box { display:flex; flex-direction:column; gap:10px; }
+  .info-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .info-card { background:#f8faf9; border-radius:10px; padding:10px 12px; border:1px solid #e8f0ec; }
+  .info-label { font-size:10px; font-weight:600; color:#8aa898; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px; }
+  .info-value { font-family:'Playfair Display',serif; font-size:16px; font-weight:800; color:#1a3a2a; }
+  .info-value.sev { color:${sevColor}; }
+
+  /* DESCRIPTION */
+  .desc-box { background:#f0f7f3; border-left:4px solid #2d6a4f; border-radius:0 10px 10px 0; padding:12px 14px; margin-bottom:16px; font-size:12.5px; color:#3a5a48; line-height:1.65; }
+
+  /* SECTIONS */
+  .section-title { font-family:'Playfair Display',serif; font-size:14px; font-weight:800; color:#1a3a2a; margin-bottom:10px; display:flex; align-items:center; gap:8px; }
+  .section-dot { width:8px; height:8px; background:#2d6a4f; border-radius:50%; }
+  .treatment-table { width:100%; border-collapse:collapse; margin-bottom:16px; }
+
+  /* SCAN DETAILS */
+  .scan-details-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:14px; }
+  .detail-card { background:#f8faf9; border-radius:8px; padding:8px 10px; border:1px solid #e8f0ec; }
+  .detail-label { font-size:9.5px; color:#8aa898; font-weight:600; text-transform:uppercase; margin-bottom:3px; }
+  .detail-value { font-size:11.5px; font-weight:600; color:#1a3a2a; }
+
+  /* FOOTER */
+  .report-footer { border-top:2px solid #e0ede6; padding-top:10px; margin-top:10px; display:flex; justify-content:space-between; align-items:center; font-size:10px; color:#8aa898; }
+  .footer-brand { font-family:'Playfair Display',serif; color:#2d6a4f; font-weight:700; font-size:11px; }
+
+  /* CONFIDENCE BAR */
+  .conf-bar-wrap { background:#e0ede6; border-radius:4px; height:8px; overflow:hidden; margin-top:4px; }
+  .conf-bar { height:100%; background:linear-gradient(90deg,#2d6a4f,#52b788); border-radius:4px; width:${data.confidence||0}%; }
+</style>
+</head>
+<body>
+  <!-- HEADER -->
+  <div class="report-header">
+    <div class="brand">
+      <div style="width:40px;height:40px;background:linear-gradient(135deg,#1a3a2a,#2d6a4f);border-radius:10px;display:flex;align-items:center;justify-content:center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <div><div class="brand-name">LeafLens</div><div class="brand-sub">Crop Disease Detection Report</div></div>
+    </div>
+    <div class="report-meta">
+      <div>Generated: ${scanDate}</div>
+      <div>Time: ${scanTime}</div>
+      <div>Account: <strong>${user}</strong></div>
+    </div>
+  </div>
+
+  <!-- TITLE BAND -->
+  <div class="title-band">
+    <div>
+      <h1>${data.diseaseName||'Detection Result'}</h1>
+      <div class="title-band-sub">${data.cropType ? data.cropType.charAt(0).toUpperCase()+data.cropType.slice(1)+' Crop Analysis' : 'Crop Analysis'} · LeafLens AI Detection</div>
+    </div>
+    <div class="status-chip">${statusText}</div>
+  </div>
+
+  <!-- MAIN GRID: Image + Metrics -->
+  <div class="main-grid">
+    <div class="img-box">
+      ${data.imageUrl ? `<img src="${data.imageUrl}" alt="Scanned Leaf" crossorigin="anonymous"/>` : '<div class="img-placeholder">🍃</div>'}
+    </div>
+    <div class="info-box">
+      <div class="info-row">
+        <div class="info-card">
+          <div class="info-label">AI Confidence</div>
+          <div class="info-value">${data.confidence||0}%</div>
+          <div class="conf-bar-wrap"><div class="conf-bar"></div></div>
+        </div>
+        <div class="info-card">
+          <div class="info-label">Severity Level</div>
+          <div class="info-value sev">${data.severity||'Unknown'}</div>
+        </div>
+      </div>
+      <div class="info-row">
+        <div class="info-card">
+          <div class="info-label">Crop Type</div>
+          <div class="info-value" style="font-size:13px">${data.cropType ? data.cropType.charAt(0).toUpperCase()+data.cropType.slice(1) : '—'}</div>
+        </div>
+        <div class="info-card">
+          <div class="info-label">Result</div>
+          <div class="info-value" style="font-size:13px;color:${statusColor}">${data.isHealthy ? 'Healthy' : 'Diseased'}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DESCRIPTION -->
+  <div class="desc-box">${data.description||'No description available.'}</div>
+
+  <!-- TREATMENT -->
+  ${!data.isHealthy ? `
+  <div class="section-title"><div class="section-dot"></div>Recommended Treatment Plan</div>
+  <table class="treatment-table"><tbody>${treatmentRows}</tbody></table>` : `
+  <div style="background:#e8f7ee;border-radius:10px;padding:14px 16px;margin-bottom:16px;border:1px solid rgba(45,106,79,0.2)">
+    <p style="font-family:'Playfair Display',serif;font-size:14px;font-weight:800;color:#2d6a4f;margin-bottom:5px">🎉 No Treatment Required</p>
+    <p style="font-size:12px;color:#3a5a48;line-height:1.6">Your plant is healthy. Continue regular watering, fertilization, and monitoring every week.</p>
+  </div>`}
+
+  <!-- SCAN DETAILS -->
+  <div class="section-title"><div class="section-dot"></div>Scan Details</div>
+  <div class="scan-details-grid">
+    <div class="detail-card"><div class="detail-label">Date</div><div class="detail-value">${scanDate.split(',').slice(1).join(',').trim()}</div></div>
+    <div class="detail-card"><div class="detail-label">Time</div><div class="detail-value">${scanTime}</div></div>
+    <div class="detail-card"><div class="detail-label">User</div><div class="detail-value">${user}</div></div>
+    <div class="detail-card"><div class="detail-label">Scan ID</div><div class="detail-value" style="font-size:10px;word-break:break-all">${data.scanId||'—'}</div></div>
+  </div>
+
+  <!-- FOOTER -->
+  <div class="report-footer">
+    <div><span class="footer-brand">LeafLens</span> — AI-Powered Crop Disease Detection</div>
+    <div>This report is generated automatically. Consult an agricultural expert for confirmation.</div>
+  </div>
+</body>
+</html>`;
+
+    // Open the PDF report in a new window and trigger print (Save as PDF)
+    const printWin = window.open('', '_blank', 'width=900,height=700');
+    if (!printWin) {
+      btn.disabled = false;
+      btn.innerHTML = `<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg> Generate & Download Report (PDF)`;
+      alert('Please allow popups for this site, then try again.');
+      return;
+    }
+    printWin.document.write(reportHTML);
+    printWin.document.close();
+
+    // Wait for fonts/images to load then trigger print dialog
+    printWin.addEventListener('load', () => {
+      setTimeout(() => {
+        printWin.focus();
+        printWin.print();
+        // Re-enable button after print dialog opens
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.innerHTML = `<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg> Generate & Download Report (PDF)`;
+        }, 1500);
+      }, 800);
+    });
+  }
+</script>
+</body>
+</html>

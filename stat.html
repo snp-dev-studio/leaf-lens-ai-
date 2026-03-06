@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LeafLens — Stats Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
+    import { getFirestore, collection, getDocs, orderBy, query }
+      from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCYnSlhe2P4AsNByqkbTjYVwapZY96kxlI",
+      authDomain: "leaflens-21674.firebaseapp.com",
+      projectId: "leaflens-21674",
+      storageBucket: "leaflens-21674.firebasestorage.app",
+      messagingSenderId: "944545487820",
+      appId: "1:944545487820:web:3a2f25245bd9f420e31b69"
+    };
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      const user = sessionStorage.getItem('leaflens_user');
+      if (!user) { window.location.href = 'login.html'; return; }
+      document.getElementById('user-display').textContent = user;
+      await loadStats(user);
+    });
+
+    async function loadStats(loginId) {
+      try {
+        const q = query(collection(db, 'users', loginId, 'scans'), orderBy('timestamp', 'desc'));
+        const snap = await getDocs(q);
+        const scans = [];
+        snap.forEach(d => scans.push({ id: d.id, ...d.data() }));
+        renderStats(scans);
+      } catch(e) {
+        document.getElementById('stats-body').innerHTML = `<p style="color:#e63946;text-align:center;padding:2rem">Error loading stats: ${e.message}</p>`;
+      }
+    }
+
+    window.handleLogout = function() {
+      sessionStorage.removeItem('leaflens_user');
+      window.location.href = 'home.html';
+    };
+
+    function renderStats(scans) {
+      const total = scans.length;
+      const healthy = scans.filter(s => s.isHealthy).length;
+      const diseased = total - healthy;
+      const avgConf = total > 0 ? Math.round(scans.reduce((a,s) => a + (s.confidence||0), 0) / total) : 0;
+      const highSev = scans.filter(s => s.severity === 'High').length;
+
+      // Update summary cards
+      document.getElementById('stat-total').textContent = total;
+      document.getElementById('stat-diseased').textContent = diseased;
+      document.getElementById('stat-healthy').textContent = healthy;
+      document.getElementById('stat-avg-conf').textContent = avgConf + '%';
+      document.getElementById('stat-high-sev').textContent = highSev;
+      document.getElementById('stats-body').style.display = 'block';
+      document.getElementById('loading-stats').style.display = 'none';
+
+      if (total === 0) {
+        document.getElementById('no-data-msg').style.display = 'block';
+        document.getElementById('charts-section').style.display = 'none';
+        return;
+      }
+
+      // Crop distribution
+      const cropCounts = { tomato:0, potato:0, corn:0, grape:0 };
+      scans.forEach(s => { if(s.cropType && cropCounts[s.cropType] !== undefined) cropCounts[s.cropType]++; });
+
+      // Disease frequency
+      const diseaseCounts = {};
+      scans.filter(s => !s.isHealthy).forEach(s => {
+        const name = s.diseaseName || 'Unknown';
+        diseaseCounts[name] = (diseaseCounts[name] || 0) + 1;
+      });
+      const topDiseases = Object.entries(diseaseCounts).sort((a,b) => b[1]-a[1]).slice(0,6);
+
+      // Severity distribution
+      const sevCounts = { High:0, Medium:0, Low:0, None:0 };
+      scans.forEach(s => { if(sevCounts[s.severity] !== undefined) sevCounts[s.severity]++; });
+
+      // Timeline (last 7 scans)
+      const timeline = scans.slice(0,7).reverse();
+      const timeLabels = timeline.map((s,i) => {
+        if (s.timestamp?.toDate) {
+          const d = s.timestamp.toDate();
+          return d.toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+        }
+        return 'Scan '+(i+1);
+      });
+      const timeConf = timeline.map(s => s.confidence || 0);
+
+      // Render top diseases list
+      const topDisEl = document.getElementById('top-diseases-list');
+      if (topDiseases.length === 0) {
+        topDisEl.innerHTML = '<p style="color:#8aa898;font-size:0.85rem;text-align:center;padding:1rem">No diseases detected yet 🎉</p>';
+      } else {
+        const maxCount = topDiseases[0][1];
+        topDisEl.innerHTML = topDiseases.map(([name, count], i) => `
+          <div class="disease-rank-item">
+            <div class="rank-num">${i+1}</div>
+            <div class="rank-body">
+              <div class="rank-name">${name}</div>
+              <div class="rank-bar-wrap">
+                <div class="rank-bar" style="width:${(count/maxCount)*100}%"></div>
+              </div>
+            </div>
+            <div class="rank-count">${count}x</div>
+          </div>`).join('');
+      }
+
+      // CHART 1: Crop Distribution Doughnut
+      const ctx1 = document.getElementById('chart-crops').getContext('2d');
+      new Chart(ctx1, {
+        type: 'doughnut',
+        data: {
+          labels: ['Tomato','Potato','Corn','Grape'],
+          datasets: [{
+            data: [cropCounts.tomato, cropCounts.potato, cropCounts.corn, cropCounts.grape],
+            backgroundColor: ['#e76f51','#a78a6a','#f4d03f','#8e44ad'],
+            borderColor: 'white', borderWidth: 3, hoverOffset: 8
+          }]
+        },
+        options: {
+          responsive:true, maintainAspectRatio:false,
+          plugins: {
+            legend: { position:'bottom', labels:{ font:{family:'DM Sans',size:12}, padding:16, color:'#3a5a48' } },
+            tooltip: { callbacks: { label: (ctx) => ` ${ctx.label}: ${ctx.raw} scan${ctx.raw!==1?'s':''}` } }
+          },
+          cutout: '65%'
+        }
+      });
+
+      // CHART 2: Healthy vs Diseased
+      const ctx2 = document.getElementById('chart-health').getContext('2d');
+      new Chart(ctx2, {
+        type: 'doughnut',
+        data: {
+          labels: ['Diseased','Healthy'],
+          datasets: [{
+            data: [diseased, healthy],
+            backgroundColor: ['#e63946','#2d6a4f'],
+            borderColor: 'white', borderWidth: 3, hoverOffset: 8
+          }]
+        },
+        options: {
+          responsive:true, maintainAspectRatio:false,
+          plugins: {
+            legend: { position:'bottom', labels:{ font:{family:'DM Sans',size:12}, padding:16, color:'#3a5a48' } }
+          },
+          cutout: '65%'
+        }
+      });
+
+      // CHART 3: Severity Bar Chart
+      const ctx3 = document.getElementById('chart-severity').getContext('2d');
+      new Chart(ctx3, {
+        type: 'bar',
+        data: {
+          labels: ['High','Medium','Low','None (Healthy)'],
+          datasets: [{
+            label: 'Scans',
+            data: [sevCounts.High, sevCounts.Medium, sevCounts.Low, sevCounts.None],
+            backgroundColor: ['rgba(230,57,70,0.75)','rgba(244,162,97,0.75)','rgba(64,145,108,0.75)','rgba(45,106,79,0.75)'],
+            borderColor: ['#e63946','#f4a261','#40916c','#2d6a4f'],
+            borderWidth: 2, borderRadius: 8
+          }]
+        },
+        options: {
+          responsive:true, maintainAspectRatio:false,
+          plugins: { legend:{ display:false } },
+          scales: {
+            y: { beginAtZero:true, ticks:{ stepSize:1, color:'#6b8c7a', font:{family:'DM Sans'} }, grid:{ color:'rgba(64,145,108,0.08)' } },
+            x: { ticks:{ color:'#6b8c7a', font:{family:'DM Sans',size:11} }, grid:{ display:false } }
+          }
+        }
+      });
+
+      // CHART 4: Confidence Timeline
+      if (timeline.length > 1) {
+        const ctx4 = document.getElementById('chart-timeline').getContext('2d');
+        new Chart(ctx4, {
+          type: 'line',
+          data: {
+            labels: timeLabels,
+            datasets: [{
+              label: 'Confidence %',
+              data: timeConf,
+              borderColor: '#2d6a4f', backgroundColor: 'rgba(45,106,79,0.08)',
+              borderWidth: 2.5, pointBackgroundColor: '#2d6a4f',
+              pointRadius: 5, pointHoverRadius: 7,
+              fill: true, tension: 0.4
+            }]
+          },
+          options: {
+            responsive:true, maintainAspectRatio:false,
+            plugins: { legend:{ display:false } },
+            scales: {
+              y: { beginAtZero:true, max:100, ticks:{ callback: v=>v+'%', color:'#6b8c7a', font:{family:'DM Sans'} }, grid:{ color:'rgba(64,145,108,0.08)' } },
+              x: { ticks:{ color:'#6b8c7a', font:{family:'DM Sans',size:11} }, grid:{ display:false } }
+            }
+          }
+        });
+      } else {
+        document.getElementById('timeline-wrap').innerHTML = '<p style="text-align:center;color:#8aa898;padding:2rem;font-size:0.85rem">Need more scans to show timeline</p>';
+      }
+    }
+  </script>
+
+  <style>
+    :root { --green-dark:#1a3a2a; --green-mid:#2d6a4f; --green-bright:#40916c; --green-light:#52b788; --amber:#f4a261; }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'DM Sans',sans-serif; background:linear-gradient(180deg,#fff 0%,#eaf4ee 40%,#d8f0e0 100%); min-height:100vh; color:var(--green-dark); }
+    .navbar { background:rgba(255,255,255,0.92); backdrop-filter:blur(16px); border-bottom:1px solid rgba(64,145,108,0.1); position:sticky; top:0; z-index:100; box-shadow:0 2px 20px rgba(26,58,42,0.07); }
+    .nav-inner { max-width:1100px; margin:0 auto; padding:0 1.5rem; height:65px; display:flex; align-items:center; justify-content:space-between; }
+    .nav-logo { display:flex; align-items:center; gap:9px; text-decoration:none; }
+    .nav-logo img { width:32px; height:32px; object-fit:contain; }
+    .nav-logo span { font-family:'Playfair Display',serif; font-size:1.35rem; font-weight:800; color:var(--green-dark); }
+    .nav-links { display:flex; align-items:center; gap:0.3rem; }
+    .nav-link { display:flex; align-items:center; gap:6px; padding:0.5rem 0.9rem; border-radius:10px; font-size:0.88rem; font-weight:500; color:#5a7a6a; text-decoration:none; transition:all 0.2s; border:none; background:none; cursor:pointer; font-family:'DM Sans',sans-serif; }
+    .nav-link:hover { background:rgba(64,145,108,0.1); color:var(--green-mid); }
+    .nav-link.active { background:var(--green-mid); color:white; box-shadow:0 4px 14px rgba(45,106,79,0.3); }
+    .nav-link svg { width:16px; height:16px; }
+    .nav-logout { display:flex; align-items:center; gap:6px; padding:0.5rem 0.9rem; border-radius:10px; font-size:0.88rem; font-weight:500; color:#e63946; background:none; border:none; cursor:pointer; font-family:'DM Sans',sans-serif; transition:all 0.2s; }
+    .nav-logout:hover { background:rgba(230,57,70,0.08); }
+    .hamburger { display:none; flex-direction:column; gap:5px; background:none; border:none; cursor:pointer; padding:6px; }
+    .hamburger span { display:block; width:24px; height:2.5px; background:var(--green-dark); border-radius:2px; }
+    .mobile-menu { display:none; flex-direction:column; background:white; border-bottom:1px solid rgba(64,145,108,0.1); padding:1rem 1.5rem; gap:0.4rem; }
+    .mobile-menu.open { display:flex; }
+    .mobile-menu a, .mobile-menu button { display:flex; align-items:center; gap:8px; padding:0.7rem 1rem; border-radius:10px; font-size:0.92rem; font-weight:500; color:var(--green-dark); text-decoration:none; background:none; border:none; cursor:pointer; font-family:'DM Sans',sans-serif; transition:background 0.2s; }
+    .mobile-menu a:hover, .mobile-menu button:hover { background:rgba(64,145,108,0.08); }
+    .mobile-menu a.active { background:var(--green-mid); color:white; }
+
+    .main { max-width:1100px; margin:0 auto; padding:2.5rem 1.5rem 4rem; }
+    .page-header { margin-bottom:2rem; animation:fadeInDown 0.6s ease; }
+    .page-label { color:var(--green-bright); font-size:0.78rem; font-weight:700; letter-spacing:2.5px; text-transform:uppercase; margin-bottom:0.4rem; }
+    .page-title { font-family:'Playfair Display',serif; font-size:clamp(1.6rem,4vw,2.2rem); font-weight:800; color:var(--green-dark); }
+    .page-sub { color:#6b8c7a; font-size:0.9rem; margin-top:0.3rem; }
+
+    /* SUMMARY CARDS */
+    .summary-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:1rem; margin-bottom:2rem; animation:fadeInUp 0.6s ease 0.1s both; }
+    .summary-card { background:white; border-radius:18px; padding:1.3rem 1.2rem; border:1px solid rgba(64,145,108,0.1); box-shadow:0 4px 18px rgba(26,58,42,0.07); transition:all 0.3s ease; }
+    .summary-card:hover { transform:translateY(-4px); box-shadow:0 12px 36px rgba(26,58,42,0.12); }
+    .summary-icon { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:1.2rem; margin-bottom:0.8rem; }
+    .summary-num { font-family:'Playfair Display',serif; font-size:2rem; font-weight:800; color:var(--green-dark); line-height:1; margin-bottom:0.2rem; }
+    .summary-label { font-size:0.78rem; color:#8aa898; font-weight:500; }
+
+    /* CHARTS GRID */
+    .charts-grid { display:grid; grid-template-columns:1fr 1fr; gap:1.2rem; margin-bottom:1.2rem; }
+    .chart-card { background:white; border-radius:20px; padding:1.5rem; border:1px solid rgba(64,145,108,0.1); box-shadow:0 4px 20px rgba(26,58,42,0.07); animation:fadeInUp 0.6s ease both; }
+    .chart-title { font-family:'Playfair Display',serif; font-size:1rem; font-weight:800; color:var(--green-dark); margin-bottom:1.2rem; display:flex; align-items:center; gap:8px; }
+    .chart-title-dot { width:10px; height:10px; border-radius:50%; background:var(--green-mid); }
+    .chart-wrap { height:220px; position:relative; }
+
+    /* DISEASE RANKINGS */
+    .disease-rank-item { display:flex; align-items:center; gap:10px; padding:0.6rem 0; border-bottom:1px solid rgba(64,145,108,0.06); }
+    .disease-rank-item:last-child { border-bottom:none; }
+    .rank-num { width:24px; height:24px; background:linear-gradient(135deg,var(--green-mid),var(--green-bright)); color:white; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:0.72rem; font-weight:800; flex-shrink:0; }
+    .rank-body { flex:1; }
+    .rank-name { font-size:0.85rem; font-weight:600; color:var(--green-dark); margin-bottom:3px; }
+    .rank-bar-wrap { height:5px; background:#e8f4ee; border-radius:3px; overflow:hidden; }
+    .rank-bar { height:100%; background:linear-gradient(90deg,var(--green-mid),var(--green-light)); border-radius:3px; transition:width 1s ease; }
+    .rank-count { font-family:'Playfair Display',serif; font-size:0.95rem; font-weight:800; color:var(--green-mid); }
+
+    .no-data-msg { text-align:center; padding:3rem; color:#8aa898; }
+    .no-data-msg .emoji { font-size:3.5rem; margin-bottom:1rem; }
+
+    @keyframes fadeInDown { from{opacity:0;transform:translateY(-16px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes fadeInUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+    @media(max-width:768px) { .nav-links{display:none} .hamburger{display:flex} .charts-grid{grid-template-columns:1fr} .main{padding:2rem 1rem 4rem} }
+    @media(max-width:480px) { .summary-grid{grid-template-columns:repeat(2,1fr)} }
+  </style>
+</head>
+<body>
+<nav class="navbar">
+  <div class="nav-inner">
+    <a href="detect.html" class="nav-logo"><img src="leaf.jpeg" alt="LeafLens" onerror="this.style.display='none'"/><span>LeafLens</span></a>
+    <div class="nav-links">
+      <a href="detect.html" class="nav-link"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>Detect</a>
+      <a href="history.html" class="nav-link"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>History</a>
+      <a href="lib.html" class="nav-link"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>Library</a>
+      <a href="stat.html" class="nav-link active"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Stats</a>
+      <button class="nav-logout" onclick="handleLogout()"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Logout</button>
+    </div>
+    <button class="hamburger" onclick="document.getElementById('mob-menu').classList.toggle('open')"><span></span><span></span><span></span></button>
+  </div>
+  <div class="mobile-menu" id="mob-menu">
+    <a href="detect.html"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>Detect</a>
+    <a href="history.html"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>History</a>
+    <a href="lib.html"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>Library</a>
+    <a href="stat.html" class="active"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Stats</a>
+    <button onclick="handleLogout()"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Logout</button>
+  </div>
+</nav>
+
+<main class="main">
+  <div class="page-header">
+    <p class="page-label">Quick Stats</p>
+    <h1 class="page-title">Your Detection Dashboard</h1>
+    <p class="page-sub">Account: <strong id="user-display">...</strong></p>
+  </div>
+
+  <div id="loading-stats" style="text-align:center;padding:3rem;color:#8aa898">
+    <div style="font-size:2rem;margin-bottom:0.8rem">⏳</div><p>Loading your stats...</p>
+  </div>
+
+  <div id="stats-body" style="display:none">
+    <!-- SUMMARY CARDS -->
+    <div class="summary-grid">
+      <div class="summary-card">
+        <div class="summary-icon" style="background:rgba(64,145,108,0.1)">🔍</div>
+        <div class="summary-num" id="stat-total">0</div>
+        <div class="summary-label">Total Scans</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-icon" style="background:rgba(230,57,70,0.1)">⚠️</div>
+        <div class="summary-num" id="stat-diseased" style="color:#c1121f">0</div>
+        <div class="summary-label">Diseased</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-icon" style="background:rgba(45,106,79,0.1)">✅</div>
+        <div class="summary-num" id="stat-healthy" style="color:var(--green-mid)">0</div>
+        <div class="summary-label">Healthy</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-icon" style="background:rgba(244,162,97,0.15)">🎯</div>
+        <div class="summary-num" id="stat-avg-conf" style="color:var(--amber)">0%</div>
+        <div class="summary-label">Avg Confidence</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-icon" style="background:rgba(230,57,70,0.08)">🚨</div>
+        <div class="summary-num" id="stat-high-sev" style="color:#e63946">0</div>
+        <div class="summary-label">High Severity</div>
+      </div>
+    </div>
+
+    <div id="no-data-msg" class="no-data-msg" style="display:none">
+      <div class="emoji">📊</div>
+      <p style="font-family:'Playfair Display',serif;font-size:1.2rem;font-weight:800;color:var(--green-dark);margin-bottom:0.4rem">No data yet</p>
+      <p style="font-size:0.9rem;margin-bottom:1.5rem">Run your first detection to see stats here.</p>
+      <a href="detect.html" style="display:inline-flex;align-items:center;gap:8px;background:var(--green-mid);color:white;padding:0.8rem 1.6rem;border-radius:50px;font-weight:700;text-decoration:none;box-shadow:0 6px 20px rgba(45,106,79,0.3)">Start Scanning →</a>
+    </div>
+
+    <div id="charts-section">
+      <!-- Row 1 -->
+      <div class="charts-grid">
+        <div class="chart-card" style="animation-delay:0.15s">
+          <div class="chart-title"><div class="chart-title-dot"></div>Crop Distribution</div>
+          <div class="chart-wrap"><canvas id="chart-crops"></canvas></div>
+        </div>
+        <div class="chart-card" style="animation-delay:0.2s">
+          <div class="chart-title"><div class="chart-title-dot" style="background:#e63946"></div>Health Overview</div>
+          <div class="chart-wrap"><canvas id="chart-health"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Row 2 -->
+      <div class="charts-grid">
+        <div class="chart-card" style="animation-delay:0.25s">
+          <div class="chart-title"><div class="chart-title-dot" style="background:var(--amber)"></div>Severity Breakdown</div>
+          <div class="chart-wrap"><canvas id="chart-severity"></canvas></div>
+        </div>
+        <div class="chart-card" style="animation-delay:0.3s">
+          <div class="chart-title"><div class="chart-title-dot" style="background:var(--green-bright)"></div>Confidence Timeline</div>
+          <div class="chart-wrap" id="timeline-wrap"><canvas id="chart-timeline"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Top Diseases -->
+      <div class="chart-card" style="animation-delay:0.35s;margin-bottom:0">
+        <div class="chart-title"><div class="chart-title-dot" style="background:#e63946"></div>Most Detected Diseases</div>
+        <div id="top-diseases-list"></div>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

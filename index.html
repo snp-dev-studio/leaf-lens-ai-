@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LeafLens — See the disease before it sees your crop</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --green-dark: #1a3a2a;
+      --green-mid: #2d6a4f;
+      --green-bright: #40916c;
+      --green-light: #52b788;
+      --green-pale: #d8f3dc;
+      --amber: #f4a261;
+      --amber-dark: #e76f51;
+      --cream: #f0f4f0;
+      --white: #ffffff;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { font-family: 'DM Sans', sans-serif; background: var(--cream); color: var(--green-dark); overflow-x: hidden; }
+
+    /* NAVBAR */
+    .navbar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      background: rgba(240,244,240,0.92);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(64,145,108,0.12);
+      transition: all 0.3s ease;
+    }
+    .navbar.scrolled {
+      background: rgba(240,244,240,0.98);
+      box-shadow: 0 4px 24px rgba(26,58,42,0.10);
+    }
+    .nav-inner {
+      max-width: 1200px; margin: 0 auto;
+      padding: 0 1.5rem;
+      height: 68px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .nav-logo {
+      display: flex; align-items: center; gap: 10px;
+      text-decoration: none;
+    }
+    .nav-logo img {
+      width: 36px; height: 36px; object-fit: contain;
+      filter: drop-shadow(0 2px 6px rgba(64,145,108,0.3));
+    }
+    .nav-logo span {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.5rem; font-weight: 800;
+      color: var(--green-dark);
+      letter-spacing: -0.5px;
+    }
+    .nav-btn {
+      background: var(--green-mid);
+      color: white;
+      padding: 0.6rem 1.4rem;
+      border-radius: 50px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      text-decoration: none;
+      display: flex; align-items: center; gap: 8px;
+      transition: all 0.3s ease;
+      box-shadow: 0 4px 16px rgba(45,106,79,0.3);
+    }
+    .nav-btn:hover {
+      background: var(--green-bright);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(45,106,79,0.4);
+    }
+
+    /* HERO */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      display: flex; align-items: center;
+      overflow: hidden;
+    }
+    .hero-bg {
+      position: absolute; inset: 0;
+      background-image: url('https://images.pexels.com/photos/807598/pexels-photo-807598.jpeg?w=1600&q=80');
+      background-size: cover;
+      background-position: center;
+      transform: scale(1.05);
+      animation: heroZoom 20s ease-in-out infinite alternate;
+    }
+    @keyframes heroZoom {
+      0% { transform: scale(1.05); }
+      100% { transform: scale(1.12); }
+    }
+    .hero-overlay {
+      position: absolute; inset: 0;
+      background: linear-gradient(
+        105deg,
+        rgba(10,30,18,0.65) 0%,
+        rgba(20,50,35,0.65) 45%,
+        rgba(10,30,18,0.25) 100%
+      );
+    }
+    .hero-content {
+      position: relative; z-index: 2;
+      max-width: 1200px; margin: 0 auto;
+      padding: 0 1.5rem;
+      padding-top: 68px;
+      width: 100%;
+    }
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(255,255,255,0.1);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(82,183,136,0.4);
+      border-radius: 50px;
+      padding: 0.4rem 1rem;
+      color: var(--green-light);
+      font-size: 0.78rem; font-weight: 600;
+      letter-spacing: 1.5px; text-transform: uppercase;
+      margin-bottom: 1.5rem;
+      animation: fadeInDown 0.8s ease forwards;
+    }
+    .hero-title {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(2.6rem, 6vw, 4.8rem);
+      font-weight: 800;
+      color: white;
+      line-height: 1.1;
+      margin-bottom: 1.2rem;
+      animation: fadeInLeft 0.9s ease 0.2s both;
+    }
+    .hero-title .accent { color: var(--amber); }
+    .hero-subtitle {
+      color: rgba(255,255,255,0.85);
+      font-size: clamp(1rem, 2vw, 1.2rem);
+      font-weight: 300;
+      max-width: 520px;
+      line-height: 1.7;
+      margin-bottom: 2.2rem;
+      animation: fadeInLeft 0.9s ease 0.4s both;
+    }
+    .hero-cta {
+      animation: fadeInLeft 0.9s ease 0.6s both;
+    }
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: var(--green-mid);
+      color: white;
+      padding: 1rem 2rem;
+      border-radius: 50px;
+      font-weight: 600;
+      font-size: 1.05rem;
+      text-decoration: none;
+      transition: all 0.3s ease;
+      box-shadow: 0 8px 32px rgba(45,106,79,0.45);
+      border: 2px solid transparent;
+    }
+    .btn-primary:hover {
+      background: var(--green-bright);
+      transform: translateY(-3px);
+      box-shadow: 0 16px 48px rgba(45,106,79,0.55);
+    }
+    .btn-primary .arrow {
+      transition: transform 0.3s ease;
+    }
+    .btn-primary:hover .arrow { transform: translateX(5px); }
+
+    /* FLOATING LEAVES DECORATION */
+    .leaf-float {
+      position: absolute;
+      opacity: 0.15;
+      animation: floatLeaf 6s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .leaf-float:nth-child(1) { right: 8%; top: 20%; width: 180px; animation-delay: 0s; }
+    .leaf-float:nth-child(2) { right: 18%; bottom: 25%; width: 120px; animation-delay: 2s; }
+    @keyframes floatLeaf {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      50% { transform: translateY(-18px) rotate(5deg); }
+    }
+
+    /* STATS BAR */
+    .stats-bar {
+      position: relative; z-index: 2;
+      background: rgba(255,255,255,0.08);
+      backdrop-filter: blur(16px);
+      border-top: 1px solid rgba(255,255,255,0.12);
+      margin-top: auto;
+    }
+    .stats-inner {
+      max-width: 1200px; margin: 0 auto;
+      padding: 1.2rem 1.5rem;
+      display: flex; gap: 2rem;
+      flex-wrap: wrap;
+    }
+    .stat-item {
+      display: flex; align-items: center; gap: 10px;
+      color: white;
+    }
+    .stat-num {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.5rem; font-weight: 700;
+      color: var(--green-light);
+    }
+    .stat-label { font-size: 0.82rem; opacity: 0.8; }
+
+    /* SECTIONS GENERAL */
+    .section { padding: 5rem 1.5rem; }
+    .section-inner { max-width: 1200px; margin: 0 auto; }
+    .section-label {
+      text-align: center;
+      color: var(--green-bright);
+      font-size: 0.8rem; font-weight: 700;
+      letter-spacing: 2.5px; text-transform: uppercase;
+      margin-bottom: 0.8rem;
+    }
+    .section-title {
+      text-align: center;
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(1.8rem, 4vw, 2.8rem);
+      font-weight: 800;
+      color: var(--green-dark);
+      margin-bottom: 3rem;
+      line-height: 1.2;
+    }
+
+    /* HOW IT WORKS */
+    .how-section { background: white; }
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1.5rem;
+    }
+    .step-card {
+      background: var(--cream);
+      border: 1px solid rgba(64,145,108,0.12);
+      border-radius: 20px;
+      padding: 2rem;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      cursor: default;
+    }
+    .step-card::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(64,145,108,0.06) 0%, transparent 60%);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .step-card:hover::before { opacity: 1; }
+    .step-card:hover {
+      transform: translateY(-8px);
+      box-shadow: 0 20px 60px rgba(45,106,79,0.15);
+      border-color: rgba(64,145,108,0.3);
+    }
+    .step-number {
+      font-family: 'Playfair Display', serif;
+      font-size: 3.5rem; font-weight: 800;
+      color: rgba(64,145,108,0.15);
+      position: absolute; top: 1rem; right: 1.5rem;
+      line-height: 1;
+    }
+    .step-icon {
+      width: 52px; height: 52px;
+      background: linear-gradient(135deg, var(--green-mid), var(--green-bright));
+      border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 1.2rem;
+      box-shadow: 0 8px 24px rgba(45,106,79,0.25);
+      transition: transform 0.3s ease;
+    }
+    .step-card:hover .step-icon { transform: scale(1.1) rotate(-5deg); }
+    .step-icon svg { width: 26px; height: 26px; color: white; }
+    .step-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.2rem; font-weight: 700;
+      color: var(--green-dark);
+      margin-bottom: 0.6rem;
+    }
+    .step-desc {
+      font-size: 0.9rem; color: #5a7a6a; line-height: 1.6;
+    }
+
+    /* FEATURES */
+    .features-section { background: var(--cream); }
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1.5rem;
+    }
+    .feature-card {
+      background: white;
+      border-radius: 24px;
+      padding: 2rem;
+      border: 1px solid rgba(64,145,108,0.1);
+      position: relative;
+      overflow: hidden;
+      transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      cursor: default;
+    }
+    .feature-card::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--green-mid), var(--green-light));
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.4s ease;
+    }
+    .feature-card:hover::after { transform: scaleX(1); }
+    .feature-card:hover {
+      transform: translateY(-10px);
+      box-shadow: 0 24px 64px rgba(45,106,79,0.14);
+      border-color: rgba(64,145,108,0.25);
+    }
+    .feature-icon-wrap {
+      width: 56px; height: 56px;
+      background: linear-gradient(135deg, rgba(64,145,108,0.12), rgba(82,183,136,0.08));
+      border: 1.5px solid rgba(64,145,108,0.2);
+      border-radius: 16px;
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 1.3rem;
+      transition: all 0.3s ease;
+    }
+    .feature-card:hover .feature-icon-wrap {
+      background: linear-gradient(135deg, var(--green-mid), var(--green-bright));
+      border-color: transparent;
+      box-shadow: 0 8px 24px rgba(45,106,79,0.3);
+    }
+    .feature-icon-wrap svg { width: 26px; height: 26px; color: var(--green-mid); transition: color 0.3s ease; }
+    .feature-card:hover .feature-icon-wrap svg { color: white; }
+    .feature-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.15rem; font-weight: 700;
+      color: var(--green-dark);
+      margin-bottom: 0.6rem;
+    }
+    .feature-desc { font-size: 0.88rem; color: #6b8c7a; line-height: 1.65; }
+
+    /* CTA BANNER */
+    .cta-banner {
+      background: linear-gradient(135deg, var(--green-mid) 0%, var(--green-dark) 100%);
+      position: relative; overflow: hidden;
+    }
+    .cta-banner::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: url('https://images.unsplash.com/photo-1500937386664-56d1dfef3854?w=1200&q=60') center/cover;
+      opacity: 0.08;
+    }
+    .cta-pattern {
+      position: absolute; inset: 0;
+      background-image: radial-gradient(circle at 20% 50%, rgba(82,183,136,0.15) 0%, transparent 50%),
+                        radial-gradient(circle at 80% 20%, rgba(82,183,136,0.1) 0%, transparent 40%);
+    }
+    .cta-content {
+      position: relative; z-index: 2;
+      text-align: center;
+      padding: 5rem 1.5rem;
+      max-width: 700px; margin: 0 auto;
+    }
+    .cta-title {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(1.8rem, 4vw, 2.6rem);
+      font-weight: 800; color: white;
+      margin-bottom: 0.8rem;
+    }
+    .cta-sub { color: rgba(255,255,255,0.75); font-size: 1rem; margin-bottom: 2rem; }
+    .btn-amber {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: var(--amber);
+      color: var(--green-dark);
+      padding: 1rem 2.2rem;
+      border-radius: 50px;
+      font-weight: 700; font-size: 1.05rem;
+      text-decoration: none;
+      transition: all 0.3s ease;
+      box-shadow: 0 8px 32px rgba(244,162,97,0.4);
+    }
+    .btn-amber:hover {
+      background: #f7b733;
+      transform: translateY(-3px);
+      box-shadow: 0 16px 48px rgba(244,162,97,0.55);
+    }
+    .btn-amber .arrow { transition: transform 0.3s ease; }
+    .btn-amber:hover .arrow { transform: translateX(5px); }
+
+    /* FOOTER */
+    footer {
+      background: var(--green-dark);
+      color: rgba(255,255,255,0.6);
+      padding: 1.8rem 1.5rem;
+    }
+    .footer-inner {
+      max-width: 1200px; margin: 0 auto;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 1rem;
+    }
+    .footer-logo {
+      display: flex; align-items: center; gap: 8px;
+      color: white; font-family: 'Playfair Display', serif;
+      font-size: 1.1rem; font-weight: 700;
+      text-decoration: none;
+    }
+    .footer-logo img { width: 26px; height: 26px; object-fit: contain; }
+
+    /* SCROLL REVEAL */
+    .reveal {
+      opacity: 0;
+      transform: translateY(40px);
+      transition: all 0.7s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .reveal-delay-1 { transition-delay: 0.1s; }
+    .reveal-delay-2 { transition-delay: 0.2s; }
+    .reveal-delay-3 { transition-delay: 0.3s; }
+    .reveal-delay-4 { transition-delay: 0.4s; }
+
+    /* ANIMATIONS */
+    @keyframes fadeInDown {
+      from { opacity: 0; transform: translateY(-20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeInLeft {
+      from { opacity: 0; transform: translateX(-30px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    /* GLASSMORPHISM CARD in hero stats */
+    .glass-card {
+      background: rgba(255,255,255,0.1);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 16px;
+      padding: 1rem 1.5rem;
+    }
+
+    /* MOBILE RESPONSIVE */
+    @media (max-width: 768px) {
+      .hero-content { padding-top: 80px; }
+      .stats-inner { justify-content: center; gap: 1.2rem; }
+      .stat-item { flex-direction: column; align-items: center; text-align: center; gap: 2px; }
+      .footer-inner { justify-content: center; text-align: center; flex-direction: column; }
+      .steps-grid, .features-grid { grid-template-columns: 1fr; }
+      .nav-logo span { font-size: 1.25rem; }
+    }
+    @media (max-width: 480px) {
+      .section { padding: 3.5rem 1rem; }
+      .btn-primary, .btn-amber { font-size: 0.95rem; padding: 0.85rem 1.6rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- NAVBAR -->
+  <nav class="navbar" id="navbar">
+    <div class="nav-inner">
+      <a href="home.html" class="nav-logo">
+        <img src="leaf.jpeg" alt="LeafLens Logo" onerror="this.style.display='none'"/>
+        <span>Leaf-Lens</span>
+      </a>
+      <a href="login.html" class="nav-btn">
+        Get Started
+        <svg class="arrow" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </a>
+    </div>
+  </nav>
+
+  <!-- HERO SECTION -->
+  <section class="hero">
+    <div class="hero-bg"></div>
+    <div class="hero-overlay"></div>
+
+    <!-- Floating decorative leaves -->
+    <svg class="leaf-float" style="right:8%;top:20%" viewBox="0 0 200 200" fill="rgba(82,183,136,0.6)">
+      <path d="M100 10 C150 10 190 50 190 100 C190 150 150 190 100 190 C50 190 10 150 10 100 C10 50 50 10 100 10Z"/>
+    </svg>
+
+    <div class="hero-content">
+      <div style="min-height: calc(100vh - 68px); display:flex; flex-direction:column; justify-content:center; padding: 3rem 0;">
+
+        <div class="hero-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M17 8C8 10 5.9 16.17 3.82 21.34L5.71 22l1-2.3A4.49 4.49 0 0 0 8 20C19 20 22 3 22 3c-1 2-8 2-8 2L17 8z"/></svg>
+          <h5 style="color: #ffde09;">Crop Disease Detection Using Deep Learning</h5>
+        </div>
+
+        <h1 class="hero-title">
+          See the disease<br/>before it sees<br/>
+          <span class="accent">your crop</span>
+        </h1>
+
+        <p class="hero-subtitle">
+          Your crop's doctor, powered by AI. Scan a leaf, identify diseases instantly, and get treatment plans — all from your phone.
+        </p>
+
+        <div class="hero-cta">
+          <a href="login.html" class="btn-primary">
+            Get Started Now
+            <svg class="arrow" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </a>
+        </div>
+
+        <!-- Hero Stats -->
+        <div style="display:flex; gap:1rem; flex-wrap:wrap; margin-top: 3rem;">
+          <div class="glass-card">
+            <div class="stat-num">AI</div>
+            <div class="stat-label" style="color:rgba(255,255,255,0.7)">Powered</div>
+          </div>
+          <div class="glass-card">
+            <div class="stat-num">Easy</div>
+            <div class="stat-label" style="color:rgba(255,255,255,0.7)">To Use</div>
+          </div>
+          <div class="glass-card">
+            <div class="stat-num">4</div>
+            <div class="stat-label" style="color:rgba(255,255,255,0.7)">Crop Types</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section class="section how-section">
+    <div class="section-inner">
+      <p class="section-label reveal">How It Works</p>
+      <h2 class="section-title reveal reveal-delay-1">From field to diagnosis in seconds</h2>
+
+      <div class="steps-grid">
+        <div class="step-card reveal reveal-delay-1">
+          <span class="step-number">01</span>
+          <div class="step-icon">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </div>
+          <div class="step-title">Upload Image</div>
+          <p class="step-desc">Take a photo of the affected leaf or upload from your gallery. Works with any camera quality.</p>
+        </div>
+
+        <div class="step-card reveal reveal-delay-2">
+          <span class="step-number">02</span>
+          <div class="step-icon">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
+            </svg>
+          </div>
+          <div class="step-title">Select Crop</div>
+          <p class="step-desc">Choose your crop type — Tomato, Potato, Corn, or Grape — for more accurate and targeted detection.</p>
+        </div>
+
+        <div class="step-card reveal reveal-delay-3">
+          <span class="step-number">03</span>
+          <div class="step-icon">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+            </svg>
+          </div>
+          <div class="step-title">Get Results</div>
+          <p class="step-desc">Receive disease name, confidence score, severity level, and a complete treatment plan instantly.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="section features-section">
+    <div class="section-inner">
+      <p class="section-label reveal">Features</p>
+      <h2 class="section-title reveal reveal-delay-1">AI-powered eyes for every farmer</h2>
+
+      <div class="features-grid">
+
+        <div class="feature-card reveal reveal-delay-1">
+          <div class="feature-icon-wrap">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+            </svg>
+          </div>
+          <div class="feature-title">Instant Detection</div>
+          <p class="feature-desc">Upload a leaf photo and get disease diagnosis in seconds. Powered by deep learning trained on 50,000+ crop images.</p>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-2">
+          <div class="feature-icon-wrap">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+          </div>
+          <div class="feature-title">98% Accuracy</div>
+          <p class="feature-desc">Deep learning model trained on 50,000+ crop images across 288 diseases. Top-3 accuracy reaches 93%.</p>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-3">
+          <div class="feature-icon-wrap">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+            </svg>
+          </div>
+          <div class="feature-title">Smart Treatment</div>
+          <p class="feature-desc">Get step-by-step treatment plans tailored to each disease — both organic and chemical options included.</p>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-4">
+          <div class="feature-icon-wrap">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+          </div>
+          <div class="feature-title">Track & Analyze</div>
+          <p class="feature-desc">Monitor your scan history and view disease trends over time with beautiful charts and stats dashboard.</p>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-1">
+          <div class="feature-icon-wrap">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/>
+            </svg>
+          </div>
+          <div class="feature-title">Per-Account Data</div>
+          <p class="feature-desc">Every account has fully isolated data. Your scans, history, and results are private and secure — no mixing with others.</p>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-2">
+          <div class="feature-icon-wrap">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
+            </svg>
+          </div>
+          <div class="feature-title">Disease Library</div>
+          <p class="feature-desc">Browse a comprehensive library of crop diseases with symptoms, causes, and prevention tips all in one place.</p>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA BANNER -->
+  <section class="cta-banner">
+    <div class="cta-pattern"></div>
+    <div class="cta-content reveal">
+      <h2 class="cta-title">Healthy crops start with smart detection</h2>
+      <p class="cta-sub">Farming will be now Aura Farming 🔥</p>
+      <a href="login.html" class="btn-amber">
+        Get Started Now
+        <svg class="arrow" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </a>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="footer-inner">
+      <a href="home.html" class="footer-logo">
+        <img src="leaf.jpeg" alt="LeafLens" onerror="this.style.display='none'"/>
+        LeafLens
+      </a>
+      <span style="font-size:0.85rem;"> Leaf Lens - Crops disease detection</span>
+      <span style="font-size:0.82rem; font-style:italic; color:rgba(255,255,255,0.4)">Scan a leaf. Save a harvest.</span>
+    </div>
+  </footer>
+
+  <script>
+    // Navbar scroll effect
+    const navbar = document.getElementById('navbar');
+    window.addEventListener('scroll', () => {
+      if (window.scrollY > 50) navbar.classList.add('scrolled');
+      else navbar.classList.remove('scrolled');
+    });
+
+    // Scroll reveal
+    const reveals = document.querySelectorAll('.reveal');
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+        }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    reveals.forEach(el => observer.observe(el));
+  </script>
+
+</body>
+</html>
